@@ -323,30 +323,45 @@ export type Database = {
       }
       sources: {
         Row: {
+          content: string | null
+          content_revision: number
           created_at: string
           id: string
           metadata: Json
+          reflected_revision: number | null
+          reflection: Json | null
           source_date: string | null
           source_type: string
           title: string
+          updated_at: string
           user_id: string
         }
         Insert: {
+          content?: string | null
+          content_revision?: number
           created_at?: string
           id?: string
           metadata?: Json
+          reflected_revision?: number | null
+          reflection?: Json | null
           source_date?: string | null
           source_type?: string
           title: string
+          updated_at?: string
           user_id: string
         }
         Update: {
+          content?: string | null
+          content_revision?: number
           created_at?: string
           id?: string
           metadata?: Json
+          reflected_revision?: number | null
+          reflection?: Json | null
           source_date?: string | null
           source_type?: string
           title?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
@@ -356,6 +371,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      attach_memory_batch: {
+        Args: {
+          p_memories: Json
+          p_source_id: string
+          p_source_revision: number
+        }
+        Returns: string[]
+      }
       import_memory_batch: {
         Args: { p_memories: Json; p_source: Json }
         Returns: {

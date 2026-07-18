@@ -26,22 +26,22 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase,
-    title: "Lethe — Advice that can question its memory",
+    title: "Lethe — A private journal for becoming",
     description:
-      "A calm personal AI that helps with decisions and shows when an old belief changes its advice.",
+      "A private growth journal that helps you notice what life is teaching you and choose one useful next step.",
     applicationName: "Lethe",
-    keywords: ["AI memory", "identity", "counterfactual", "personal AI"],
+    keywords: ["AI journal", "reflection", "personal growth", "private diary"],
     openGraph: {
-      title: "Lethe — Advice that can question its memory",
+      title: "Lethe — A private journal for becoming",
       description:
-        "Ask for advice. See when an old belief changes the answer.",
+        "Write what happened. Notice the pattern. Choose what comes next.",
       type: "website",
-      images: [{ url: "/og-chat.png", width: 1734, height: 907, alt: "Lethe — advice that can question its memory" }],
+      images: [{ url: "/og-chat.png", width: 1734, height: 907, alt: "Lethe — a private journal for becoming" }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Lethe — Advice that can question its memory",
-      description: "Ask for advice. See when an old belief changes the answer.",
+      title: "Lethe — A private journal for becoming",
+      description: "Write what happened. Notice the pattern. Choose what comes next.",
       images: ["/og-chat.png"],
     },
   };

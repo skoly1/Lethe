@@ -86,6 +86,47 @@ export const ExtractionSchema = z.object({
   synopsis: z.string(),
 });
 
+export const JournalMemoryCandidateSchema = z
+  .object({
+    claim: z.string().min(1).max(600),
+    detail: z.string().max(2_000),
+    kind: MemoryKindSchema,
+    temporalScope: TemporalScopeSchema,
+    confidence: z.number().min(0).max(1),
+    firstSeenAt: z.iso.date().nullable(),
+    lastConfirmedAt: z.iso.date().nullable(),
+    reviewAt: z.iso.date().nullable(),
+    context: z.string().max(2_000).nullable(),
+    evidence: z
+      .array(
+        z
+          .object({
+            excerpt: z.string().min(1).max(1_500),
+            observedAt: z.iso.date().nullable(),
+            relationship: z.enum([
+              "supports",
+              "contradicts",
+              "supersedes",
+              "contextualizes",
+            ]),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(10),
+  })
+  .strict();
+
+export const JournalReflectionSchema = z
+  .object({
+    summary: z.string().min(1).max(600),
+    observation: z.string().min(1).max(1_000),
+    lesson: z.string().min(1).max(1_000),
+    nextStep: z.string().min(1).max(500),
+    memoryCandidate: JournalMemoryCandidateSchema.nullable(),
+  })
+  .strict();
+
 export const InfluenceSchema = z.object({
   memoryId: z.string(),
   direction: z.enum(["toward", "away", "constraint"]),
@@ -179,7 +220,8 @@ export const CompareRequestSchema = z.discriminatedUnion("demo", [
 export const RecommendRequestSchema = z
   .object({
     question: QuestionSchema,
-    memories: z.array(LetheMemorySchema).min(1).max(100),
+    memories: z.array(LetheMemorySchema).max(100).optional().default([]),
+    journalContext: z.string().trim().min(1).max(20_000).optional(),
     releasedMemoryIds: z.array(z.string()).max(50).optional(),
   })
   .strict();

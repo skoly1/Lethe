@@ -29,6 +29,8 @@ let sourceId;
 let memoryId;
 let crossingId;
 let recommendationIds = [];
+let journalSourceId;
+let journalMemoryId;
 
 try {
   const { data: profile, error: profileError } = await supabase
@@ -38,6 +40,87 @@ try {
     .single();
   if (profileError || profile.id !== userId) {
     throw new Error(`Profile trigger failed: ${profileError?.message}`);
+  }
+
+  const journalContent =
+    "I hesitated when I was asked to lead, then kept thinking about the work afterward.";
+  const journalCandidate = {
+    claim: "I may be open to leading when the scope is clear.",
+    detail: "Interest remained after the pressure of an immediate answer passed.",
+    kind: "goal",
+    temporalScope: "situational",
+    confidence: 0.64,
+    firstSeenAt: "2026-07-19",
+    lastConfirmedAt: "2026-07-19",
+    reviewAt: null,
+    context: "A clearly scoped project leadership role.",
+    evidence: [
+      {
+        relationship: "supports",
+        excerpt: "kept thinking about the work afterward",
+        observedAt: "2026-07-19",
+      },
+    ],
+  };
+  const journalReflection = {
+    summary: "The hesitation and continued interest are both useful information.",
+    observation: "The immediate commitment felt different from the work itself.",
+    lesson: "The reaction may be about uncertainty rather than leadership.",
+    nextStep: "Ask for a clearly scoped trial before deciding.",
+    memoryCandidate: journalCandidate,
+  };
+  const { data: journal, error: journalError } = await supabase
+    .from("sources")
+    .insert({
+      user_id: userId,
+      title: "Journal backend smoke test",
+      source_type: "journal",
+      source_date: "2026-07-19",
+      content: journalContent,
+      reflection: journalReflection,
+      reflected_revision: 1,
+    })
+    .select("id, content_revision")
+    .single();
+  if (journalError) throw new Error(`Journal save failed: ${journalError.message}`);
+  journalSourceId = journal.id;
+
+  const { data: journalMemoryIds, error: attachError } = await supabase.rpc(
+    "attach_memory_batch",
+    {
+      p_source_id: journal.id,
+      p_source_revision: journal.content_revision,
+      p_memories: [journalCandidate],
+    },
+  );
+  if (attachError || journalMemoryIds.length !== 1) {
+    throw new Error(`Journal pattern approval failed: ${attachError?.message}`);
+  }
+  journalMemoryId = journalMemoryIds[0];
+
+  const { data: retryIds, error: retryError } = await supabase.rpc(
+    "attach_memory_batch",
+    {
+      p_source_id: journal.id,
+      p_source_revision: journal.content_revision,
+      p_memories: [journalCandidate],
+    },
+  );
+  if (retryError || retryIds[0] !== journalMemoryId) {
+    throw new Error(`Journal approval idempotency failed: ${retryError?.message}`);
+  }
+
+  const { data: journalEvidence, error: journalEvidenceError } = await supabase
+    .from("memory_evidence")
+    .select("source_id, excerpt")
+    .eq("memory_id", journalMemoryId)
+    .single();
+  if (
+    journalEvidenceError ||
+    journalEvidence.source_id !== journalSourceId ||
+    !journalContent.includes(journalEvidence.excerpt)
+  ) {
+    throw new Error(`Journal evidence link failed: ${journalEvidenceError?.message}`);
   }
 
   const { data: imported, error: importError } = await supabase
@@ -185,6 +268,10 @@ try {
       checks: [
         "email_password_auth",
         "profile_trigger",
+        "journal_save",
+        "revision_safe_pattern_approval",
+        "journal_evidence_link",
+        "idempotent_pattern_approval",
         "transactional_import",
         "transactional_memory_update",
         "transactional_crossing",
@@ -202,5 +289,11 @@ try {
   }
   if (memoryId) await supabase.from("memories").delete().eq("id", memoryId);
   if (sourceId) await supabase.from("sources").delete().eq("id", sourceId);
+  if (journalMemoryId) {
+    await supabase.from("memories").delete().eq("id", journalMemoryId);
+  }
+  if (journalSourceId) {
+    await supabase.from("sources").delete().eq("id", journalSourceId);
+  }
   await supabase.auth.signOut();
 }

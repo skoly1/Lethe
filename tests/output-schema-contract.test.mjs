@@ -7,6 +7,8 @@ import { parseGenerateRequest } from "../codex-gateway/src/validation.mjs";
 import {
   CrossingReceiptSchema,
   ExtractionSchema,
+  JournalReflectionSchema,
+  RecommendRequestSchema,
   RecommendationSchema,
 } from "../lib/lethe/schemas.ts";
 
@@ -16,6 +18,25 @@ const cases = [
     schema: ExtractionSchema,
     valid: { memories: [], synopsis: "No durable memories found." },
     invalid: { memories: [], synopsis: 42 },
+  },
+  {
+    name: "journal reflection",
+    schema: JournalReflectionSchema,
+    valid: {
+      summary: "You paused before taking on a visible responsibility.",
+      observation: "The public commitment felt harder than the work itself.",
+      lesson: "Your hesitation may be about exposure rather than leadership.",
+      nextStep: "Try leading one small meeting and notice what feels difficult.",
+      memoryCandidate: null,
+    },
+    invalid: {
+      summary: "You paused before taking on a visible responsibility.",
+      observation: "The public commitment felt harder than the work itself.",
+      lesson: "Your hesitation may be about exposure rather than leadership.",
+      nextStep: "Try leading one small meeting.",
+      memoryCandidate: null,
+      diagnosis: "Fear of leadership",
+    },
   },
   {
     name: "recommendation",
@@ -75,4 +96,17 @@ test("the gateway accepts every Zod schema Lethe sends to Codex", () => {
     assert.equal(request.validateOutput(contract.valid), true, contract.name);
     assert.equal(request.validateOutput(contract.invalid), false, contract.name);
   }
+});
+
+test("a recommendation can use journal context before any memory is approved", () => {
+  const request = RecommendRequestSchema.parse({
+    question: "What small step should I take next?",
+    journalContext: "I felt energized after helping a teammate solve a problem.",
+  });
+
+  assert.deepEqual(request.memories, []);
+  assert.equal(
+    request.journalContext,
+    "I felt energized after helping a teammate solve a problem.",
+  );
 });

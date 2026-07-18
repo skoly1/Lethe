@@ -29,8 +29,8 @@ test("server-renders the private account bootstrap", async () => {
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Lethe — Advice that can question its memory<\/title>/i);
-  assert.match(html, /Opening your private Lethe space/i);
+  assert.match(html, /<title>Lethe — A private journal for becoming<\/title>/i);
+  assert.match(html, /Opening your private Lethe journal/i);
   assert.doesNotMatch(html, /THE PRODUCT IN THREE STEPS|How it works|Try the example/i);
   assert.doesNotMatch(html, /One three-year-old memory changed the answer/i);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
@@ -71,8 +71,9 @@ test("keeps sample comparisons explicit and unsaved", async () => {
   assert.equal(body.receipt.sensitivityScore, 87);
 });
 
-test("requires a Lethe account before any real AI or ChatGPT request", async () => {
+test("requires a Lethe account before private journal or AI requests", async () => {
   const requests = [
+    ["/api/journal", { method: "GET" }],
     ["/api/extract", {
       method: "POST",
       headers: { "content-type": "application/json" },

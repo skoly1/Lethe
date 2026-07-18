@@ -71,3 +71,41 @@ export type CrossingResult = {
   };
   mode: "live" | "demo";
 };
+
+export type JournalMemoryCandidate = {
+  claim: string;
+  detail: string;
+  kind: MemoryKind;
+  temporalScope: MemoryTemporalScope;
+  confidence: number;
+  firstSeenAt: string | null;
+  lastConfirmedAt: string | null;
+  reviewAt: string | null;
+  context: string | null;
+  evidence: Array<{
+    excerpt: string;
+    observedAt: string | null;
+    relationship: Evidence["relationship"];
+  }>;
+};
+
+export type JournalReflection = {
+  summary: string;
+  observation: string;
+  lesson: string;
+  nextStep: string;
+  memoryCandidate: JournalMemoryCandidate | null;
+};
+
+export type JournalEntry = {
+  id: string;
+  title: string;
+  content: string;
+  sourceDate: string;
+  reflection: JournalReflection | null;
+  contentRevision: number;
+  reflectedRevision: number | null;
+  memoryIds: string[];
+  createdAt: string;
+  updatedAt: string;
+};

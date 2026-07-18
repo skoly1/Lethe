@@ -132,9 +132,9 @@ export function AuthGate({
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-brand"><span><Waves size={21} /></span><strong>Lethe</strong></div>
         <div className="auth-copy">
-          <span>Private memory for better decisions</span>
-          <h1 id="auth-title">Advice that can question what it remembers.</h1>
-          <p>Save only the things you choose. Lethe checks whether an old belief is quietly steering today’s answer.</p>
+          <span>A private journal for becoming</span>
+          <h1 id="auth-title">Notice what your days are teaching you.</h1>
+          <p>Write what happened. Lethe helps you reflect, choose one small next step, and keep only the patterns you want to carry forward.</p>
         </div>
 
         {!configured ? (
@@ -181,8 +181,8 @@ export function AuthGate({
         )}
 
         <div className="auth-divider"><span>or</span></div>
-        <button className="preview-button" onClick={onPreview} type="button">Preview with sample memories</button>
-        <p className="auth-privacy"><ShieldCheck size={14} /> Your account separates your memories, history, and ChatGPT connection from every other user.</p>
+        <button className="preview-button" onClick={onPreview} type="button">Preview a sample journal</button>
+        <p className="auth-privacy"><ShieldCheck size={14} /> Your journal, patterns, advice, and ChatGPT connection stay separate from every other user.</p>
       </section>
     </main>
   );
@@ -244,7 +244,7 @@ export function AccountDialog({
 
         <div className="account-identity">
           <span className="account-avatar account-avatar--large">{initial}</span>
-          <div><strong>{displayName || "Lethe explorer"}</strong><p>{user.email}</p></div>
+          <div><strong>{displayName || "Lethe journaler"}</strong><p>{user.email}</p></div>
         </div>
 
         <label className="app-field"><span>Display name</span><input autoComplete="name" maxLength={80} onChange={(event) => setName(event.target.value)} value={name} /></label>
@@ -259,7 +259,7 @@ export function AccountDialog({
           try { await onSaveName(name.trim()); } catch (caught) { setError(caught instanceof Error ? caught.message : "Name could not be saved."); } finally { setSaving(false); }
         }} type="button">{saving ? <RefreshCw className="spin" size={16} /> : <Save size={16} />} Save name</button>
 
-        <div className="account-stats"><div><strong>{memoryCount}</strong><span>saved memories</span></div><div><strong>{aiConnected ? "Connected" : "Not connected"}</strong><span>{aiLabel}</span></div></div>
+        <div className="account-stats"><div><strong>{memoryCount}</strong><span>approved patterns</span></div><div><strong>{aiConnected ? "Connected" : "Not connected"}</strong><span>{aiLabel}</span></div></div>
 
         <button className="account-connection" onClick={onOpenAi} type="button"><span><Bot size={19} /></span><div><strong>ChatGPT connection</strong><small>{aiConnected ? "This connection belongs only to this Lethe account." : "Connect an eligible subscription on this device."}</small></div><span>Manage</span></button>
 

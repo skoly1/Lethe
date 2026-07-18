@@ -26,8 +26,12 @@ export async function POST(request: Request) {
   try {
     const memories = parsed.data.memories as LetheMemory[];
     const response = await generateStructured({
-      instructions: `Answer the user's decision question using only the supplied memory profile. Cite influence using the exact memoryId. Treat memories as fallible evidence, not truth. Surface uncertainty and never infer sensitive traits. Make a concrete recommendation and 2-4 reversible next steps. Importance must be between 0 and 1.`,
-      input: JSON.stringify({ question: parsed.data.question, memories }),
+      instructions: `Answer the user's decision question using only the supplied memory profile and optional recent journal context. Cite memory influence using the exact memoryId. Treat both memories and journal context as fallible evidence, not truth. A recent journal entry is an experience, not automatically an enduring trait. Surface uncertainty and never infer sensitive traits. Make a concrete recommendation and 2-4 reversible next steps. Importance must be between 0 and 1. If no personal context is supplied, be transparent that the recommendation uses general reasoning and return no memory influences.`,
+      input: JSON.stringify({
+        question: parsed.data.question,
+        memories,
+        journalContext: parsed.data.journalContext ?? null,
+      }),
       schema: RecommendationSchema,
       schemaName: "lethe_recommendation",
       userId: auth.user.id,

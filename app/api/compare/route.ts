@@ -9,7 +9,10 @@ import {
 } from "@/lib/lethe/schemas";
 import type { LetheMemory, Recommendation } from "@/lib/lethe/types";
 import type { Json } from "@/lib/supabase/database.types";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  getVerifiedSupabaseUser,
+  type VerifiedSupabaseUser,
+} from "@/lib/supabase/auth";
 
 export const runtime = "nodejs";
 
@@ -87,14 +90,9 @@ async function persistCrossing(
   question: string,
   result: CrossingPayload,
   releasedMemoryIds: string[],
+  supabase: VerifiedSupabaseUser["supabase"],
 ): Promise<PersistenceResult> {
   try {
-    const supabase = await getSupabaseServerClient();
-    if (!supabase) return { persisted: false, crossingId: null };
-
-    const { data: auth, error: authError } = await supabase.auth.getUser();
-    if (authError || !auth.user) return { persisted: false, crossingId: null };
-
     const { data: crossingId, error } = await supabase.rpc("record_crossing", {
       p_question: question,
       p_kept: result.kept as unknown as Json,
@@ -118,12 +116,14 @@ async function generateBranch(
   question: string,
   memories: LetheMemory[],
   branch: "mnemosyne" | "lethe",
+  userId: string,
 ) {
   const response = await generateStructured({
     instructions: `You are generating the ${branch} branch of an identity counterfactual. Use only the supplied memories. Do not mention removed memories or assume why they were removed. Treat memories as fallible evidence. Make one concrete recommendation, 2-4 next steps, and name exact memory IDs that influenced the answer. Importance must be between 0 and 1.`,
     input: JSON.stringify({ question, memories }),
     schema: RecommendationSchema,
     schemaName: `lethe_${branch}_branch`,
+    userId,
   });
   return response.output;
 }
@@ -132,6 +132,7 @@ async function generateCrossing(
   question: string,
   allMemories: LetheMemory[],
   releasedMemoryIds: string[],
+  userId: string,
 ): Promise<CrossingPayload> {
   const activeMemories = allMemories.filter((memory) => memory.status !== "released");
   const releasedMemories = activeMemories.filter(
@@ -139,8 +140,8 @@ async function generateCrossing(
   );
 
   const [kept, released] = await Promise.all([
-    generateBranch(question, activeMemories, "mnemosyne"),
-    generateBranch(question, releasedMemories, "lethe"),
+    generateBranch(question, activeMemories, "mnemosyne", userId),
+    generateBranch(question, releasedMemories, "lethe", userId),
   ]);
 
   const receiptResponse = await generateStructured({
@@ -153,6 +154,7 @@ async function generateCrossing(
     }),
     schema: CrossingReceiptSchema,
     schemaName: "lethe_crossing_receipt",
+    userId,
   });
 
   return { kept, released, receipt: receiptResponse.output };
@@ -175,12 +177,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...demo, persisted: false, crossingId: null });
   }
 
+  const auth = await getVerifiedSupabaseUser();
+  if (!auth.ok) {
+    return NextResponse.json(
+      { error: auth.message, code: auth.code },
+      { status: auth.status },
+    );
+  }
+
   if (parsed.data.demo) {
     try {
       const result = await generateCrossing(
         parsed.data.question,
         parsed.data.memories,
         parsed.data.releasedMemoryIds,
+        auth.user.id,
       );
       return NextResponse.json({ ...result, mode: "live", persisted: false, crossingId: null });
     } catch (error) {
@@ -191,20 +202,7 @@ export async function POST(request: Request) {
   }
 
   let memories: LetheMemory[];
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) {
-    return NextResponse.json(
-      { error: "Live crossings are unavailable because Supabase is not configured." },
-      { status: 503 },
-    );
-  }
-
-  const { data: auth, error: authError } = await supabase.auth.getUser();
-  if (authError || !auth.user) {
-    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await auth.supabase
     .from("memories")
     .select(
       "id, claim, detail, kind, status, temporal_scope, confidence, first_seen_at, last_confirmed_at, review_at, context, memory_evidence(id, excerpt, observed_at, relationship, sources(title))",
@@ -238,11 +236,13 @@ export async function POST(request: Request) {
       parsed.data.question,
       memories,
       parsed.data.releasedMemoryIds,
+      auth.user.id,
     );
     const persistence = await persistCrossing(
       parsed.data.question,
       result,
       parsed.data.releasedMemoryIds,
+      auth.supabase,
     );
 
     return NextResponse.json({

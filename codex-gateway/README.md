@@ -11,7 +11,7 @@ npm run codex:install
 npm run codex:gateway
 ```
 
-The server listens on `127.0.0.1:4318` by default. In local development only, omitting `LETHE_GATEWAY_SECRET` uses the same loopback-only development secret as Lethe. Always configure a random secret in production. `GET /health` is a minimal unauthenticated liveness check; every `/v1/*` route requires `Authorization: Bearer <LETHE_GATEWAY_SECRET>`. User-scoped routes also require a stable, unguessable `x-lethe-session` value. The Next server must derive that value from its authenticated user/session and must never expose the gateway secret to browser JavaScript.
+The server listens on `127.0.0.1:4318` by default. In local development only, omitting `LETHE_GATEWAY_SECRET` uses the same loopback-only development secret as Lethe. Always configure a random secret in production. `GET /health` is a minimal unauthenticated liveness check; every `/v1/*` route requires `Authorization: Bearer <LETHE_GATEWAY_SECRET>`. User-scoped routes also require a stable, unguessable `x-lethe-session` value. Lethe derives it as HMAC-SHA256 of the verified Supabase user ID using the separate `LETHE_CODEX_IDENTITY_SECRET`; the raw user ID, session JWT, and HMAC key never reach this process or browser JavaScript.
 
 On macOS the companion uses the Codex runtime bundled with the ChatGPT desktop app when it is installed. Set `LETHE_CODEX_BIN` to override that path; other platforms use the Codex package installed inside this folder.
 
@@ -32,7 +32,7 @@ The device endpoint returns only `loginId`, OpenAI's `verificationUrl`, and `use
 - Inputs, JSON schemas, output size, model ids, CORS origins, body size, process count, idle lifetime, and timeouts are bounded.
 - Codex stderr is discarded so authentication material cannot enter application logs.
 
-For a non-local deployment, set a random `LETHE_GATEWAY_SECRET` here and the same value as `LETHE_CODEX_GATEWAY_SECRET` on Lethe's server. Place the data directory on an encrypted persistent volume, run one gateway replica (or use sticky session routing), terminate TLS in front of it, and authenticate Lethe users before deriving `x-lethe-session`. CORS is defense in depth, not user authentication.
+For a non-local deployment, set a random `LETHE_GATEWAY_SECRET` here and the same value as `LETHE_CODEX_GATEWAY_SECRET` on Lethe's server. Set a different stable 32+ character `LETHE_CODEX_IDENTITY_SECRET` on Lethe only; rotating it makes existing credential homes unreachable until users reconnect. Place the data directory on an encrypted persistent volume, run one gateway replica (or use sticky session routing), terminate TLS in front of it, and authenticate Lethe users before deriving `x-lethe-session`. CORS is defense in depth, not user authentication.
 
 The current Codex protocol exposes read-only sandboxing but not a supported per-request readable-root restriction in the installed runtime. Tool features are disabled and tool attempts fail closed, but this is still an owner-local companion, not a hardened public multi-tenant service. A public deployment needs an additional OS/container isolation boundary per user.
 

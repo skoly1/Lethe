@@ -3,20 +3,25 @@ import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const testEmail = process.env.LETHE_TEST_EMAIL;
+const testPassword = process.env.LETHE_TEST_PASSWORD;
 
-if (!url || !publishableKey) {
-  throw new Error("Supabase environment variables are missing.");
+if (!url || !publishableKey || !testEmail || !testPassword) {
+  throw new Error(
+    "Supabase and LETHE_TEST_EMAIL/LETHE_TEST_PASSWORD environment variables are required.",
+  );
 }
 
 const supabase = createClient(url, publishableKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-const { data: auth, error: authError } = await supabase.auth.signInAnonymously();
+const { data: auth, error: authError } = await supabase.auth.signInWithPassword({
+  email: testEmail,
+  password: testPassword,
+});
 if (authError || !auth.user) {
-  throw new Error(
-    `Anonymous authentication failed: ${authError?.message}. Enable Authentication > Providers > Anonymous Sign-Ins in the Supabase dashboard.`,
-  );
+  throw new Error(`Test account authentication failed: ${authError?.message}`);
 }
 
 const userId = auth.user.id;
@@ -178,7 +183,7 @@ try {
       ok: true,
       userId,
       checks: [
-        "anonymous_auth",
+        "email_password_auth",
         "profile_trigger",
         "transactional_import",
         "transactional_memory_update",

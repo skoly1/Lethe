@@ -4,11 +4,19 @@ import {
   assertSameOriginRequest,
   startCodexDeviceLogin,
 } from "@/lib/codex/gateway";
+import { getVerifiedSupabaseUser } from "@/lib/supabase/auth";
 
 export async function POST(request: Request) {
   try {
     assertSameOriginRequest(request);
-    const login = await startCodexDeviceLogin();
+    const auth = await getVerifiedSupabaseUser();
+    if (!auth.ok) {
+      return NextResponse.json(
+        { error: auth.message, code: auth.code },
+        { status: auth.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const login = await startCodexDeviceLogin(auth.user.id);
     return NextResponse.json(login, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const gatewayError = error instanceof CodexGatewayError ? error : null;

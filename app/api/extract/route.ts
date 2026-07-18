@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { generateStructured, getAiErrorResponse } from "@/lib/ai/generate";
 import { ExtractRequestSchema, ExtractionSchema } from "@/lib/lethe/schemas";
+import { getVerifiedSupabaseUser } from "@/lib/supabase/auth";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const auth = await getVerifiedSupabaseUser();
+  if (!auth.ok) {
+    return NextResponse.json(
+      { error: auth.message, code: auth.code },
+      { status: auth.status },
+    );
+  }
+
   const parsed = ExtractRequestSchema.safeParse(await request.json());
   if (!parsed.success) {
     return NextResponse.json(
@@ -19,6 +28,7 @@ export async function POST(request: Request) {
       input: `Source title: ${parsed.data.title}\nSource date: ${parsed.data.sourceDate ?? "unknown"}\n\n${parsed.data.text}`,
       schema: ExtractionSchema,
       schemaName: "lethe_memory_extraction",
+      userId: auth.user.id,
     });
 
     return NextResponse.json({ mode: "live", ...response.output });

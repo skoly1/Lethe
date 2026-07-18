@@ -1,5 +1,6 @@
 "use client";
 
+import type { User } from "@supabase/supabase-js";
 import {
   ArrowUp,
   Bot,
@@ -24,10 +25,12 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  UserRound,
   Waves,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccountDialog, AuthGate, PasswordResetDialog } from "@/components/auth-ui";
 import { demoMemories } from "@/lib/lethe/demo";
 import type {
   CrossingResult,
@@ -36,7 +39,7 @@ import type {
   Recommendation,
 } from "@/lib/lethe/types";
 import type { CodexAccount, CodexDeviceLogin } from "@/lib/codex/types";
-import { ensureAnonymousSession } from "@/lib/supabase/client";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Services = {
   supabase: boolean;
@@ -45,6 +48,7 @@ type Services = {
 };
 
 type ProfileMode = "connecting" | "live" | "empty" | "example" | "error";
+type AuthStatus = "checking" | "signed_in" | "signed_out" | "unconfigured";
 type ComposerMode = "ask" | "remember";
 type AiConnectionStatus =
   | "checking"
@@ -63,6 +67,13 @@ type AiConnection = CodexAccount & {
 type ImportDraft = {
   title: string;
   memories: LetheMemory[];
+};
+
+type UserProfile = {
+  displayName: string | null;
+  onboardingCompleted: boolean;
+  createdAt: string;
+  updatedAt: string;
 };
 
 type CrossingResponse = CrossingResult & {
@@ -646,9 +657,13 @@ function AiConnectionDialog({
 }
 
 export function LetheApp({ services }: { services: Services }) {
-  const [memories, setMemories] = useState<LetheMemory[]>(demoMemories);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(services.supabase ? "checking" : "unconfigured");
+  const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [memories, setMemories] = useState<LetheMemory[]>([]);
   const [profileMode, setProfileMode] = useState<ProfileMode>(services.supabase ? "connecting" : "example");
-  const [lensId, setLensId] = useState<string | null>(demoMemories[0].id);
+  const [lensId, setLensId] = useState<string | null>(null);
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [draft, setDraft] = useState("");
   const [composerMode, setComposerMode] = useState<ComposerMode>("ask");
@@ -661,6 +676,9 @@ export function LetheApp({ services }: { services: Services }) {
   const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
   const [importing, setImporting] = useState(false);
   const [memorySaving, setMemorySaving] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [passwordResetOpen, setPasswordResetOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [deviceLogin, setDeviceLogin] = useState<CodexDeviceLogin | null>(null);
@@ -672,6 +690,8 @@ export function LetheApp({ services }: { services: Services }) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
+  const authEpoch = useRef(0);
+  const authIdentity = useRef<string | null | undefined>(undefined);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -679,7 +699,92 @@ export function LetheApp({ services }: { services: Services }) {
     toastTimer.current = window.setTimeout(() => setToast(null), 3800);
   }, []);
 
+  const clearPrivateState = useCallback(() => {
+    authEpoch.current += 1;
+    setUserProfile(null);
+    setMemories([]);
+    setLensId(null);
+    setHistory([]);
+    setEntries([]);
+    setDraft("");
+    setComposerMode("ask");
+    setHistoryOpen(false);
+    setMemoryOpen(false);
+    setImportOpen(false);
+    setImportDraft(null);
+    setAccountOpen(false);
+    setAiOpen(false);
+    setDeviceLogin(null);
+    setProfileMode("connecting");
+    setAiConnection({
+      connected: false,
+      status: services.codex ? "disconnected" : services.openai ? "api" : "unavailable",
+    });
+  }, [services.codex, services.openai]);
+
+  useEffect(() => {
+    if (!services.supabase) return;
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      const timer = window.setTimeout(() => setAuthStatus("unconfigured"), 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    let active = true;
+    let authEventSeen = false;
+    const applyUser = (nextUser: User | null) => {
+      if (!active) return;
+      const nextIdentity = nextUser?.id ?? null;
+      if (authIdentity.current === nextIdentity) {
+        setUser(nextUser);
+        setAuthStatus(nextUser ? "signed_in" : "signed_out");
+        return;
+      }
+      authIdentity.current = nextIdentity;
+      clearPrivateState();
+      setUser(nextUser);
+      setPreviewMode(false);
+      setAuthStatus(nextUser ? "signed_in" : "signed_out");
+    };
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      authEventSeen = true;
+      applyUser(session?.user ?? null);
+    });
+
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!authEventSeen) applyUser(data.user ?? null);
+    }).catch(() => {
+      if (!authEventSeen) applyUser(null);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [clearPrivateState, services.supabase]);
+
+  useEffect(() => {
+    if (authStatus !== "signed_in") return;
+    const timer = window.setTimeout(() => {
+      const params = new URL(window.location.href).searchParams;
+      if (params.get("reset") === "1") setPasswordResetOpen(true);
+      if (params.get("verified") === "1") notify("Email confirmed. Your Lethe account is ready.");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [authStatus, notify]);
+
   const refreshAiConnection = useCallback(async (waitingForLogin = false) => {
+    if (authStatus !== "signed_in" || !user) {
+      setAiConnection({
+        connected: false,
+        status: services.codex ? "disconnected" : services.openai ? "api" : "unavailable",
+      });
+      return false;
+    }
+
+    const requestEpoch = authEpoch.current;
     if (!services.codex) {
       setAiConnection({
         connected: false,
@@ -691,6 +796,7 @@ export function LetheApp({ services }: { services: Services }) {
     try {
       const response = await fetch("/api/codex/account", { cache: "no-store" });
       const data = await response.json() as CodexAccount & { error?: string; code?: string };
+      if (requestEpoch !== authEpoch.current) return false;
       if (response.ok && data.connected) {
         setAiConnection({ ...data, status: "connected", error: null });
         if (waitingForLogin) {
@@ -715,6 +821,7 @@ export function LetheApp({ services }: { services: Services }) {
       });
       return false;
     } catch {
+      if (requestEpoch !== authEpoch.current) return false;
       setAiConnection({
         connected: false,
         status: services.openai ? "api" : "offline",
@@ -722,27 +829,28 @@ export function LetheApp({ services }: { services: Services }) {
       });
       return false;
     }
-  }, [notify, services.codex, services.openai]);
+  }, [authStatus, notify, services.codex, services.openai, user]);
 
   useEffect(() => {
+    if (authStatus !== "signed_in" || !user) return;
     const timer = window.setTimeout(() => void refreshAiConnection(), 0);
     return () => window.clearTimeout(timer);
-  }, [refreshAiConnection]);
+  }, [authStatus, refreshAiConnection, user]);
 
   useEffect(() => {
-    if (!aiOpen) return;
+    if (!aiOpen || authStatus !== "signed_in") return;
     const timer = window.setTimeout(() => void refreshAiConnection(), 0);
     return () => window.clearTimeout(timer);
-  }, [aiOpen, refreshAiConnection]);
+  }, [aiOpen, authStatus, refreshAiConnection]);
 
   useEffect(() => {
-    if (!deviceLogin) return;
+    if (!deviceLogin || authStatus !== "signed_in") return;
     const timer = window.setInterval(() => void refreshAiConnection(true), 2_000);
     return () => window.clearInterval(timer);
-  }, [deviceLogin, refreshAiConnection]);
+  }, [authStatus, deviceLogin, refreshAiConnection]);
 
   const startChatGptLogin = async () => {
-    if (aiBusy) return;
+    if (aiBusy || authStatus !== "signed_in" || !user) return;
     setAiBusy(true);
     setAiConnection((current) => ({ ...current, status: "connecting", error: null }));
     try {
@@ -759,7 +867,7 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const disconnectChatGpt = async () => {
-    if (aiBusy) return;
+    if (aiBusy || authStatus !== "signed_in" || !user) return;
     setAiBusy(true);
     try {
       const response = await fetch("/api/codex/logout", { method: "POST" });
@@ -776,34 +884,49 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const refreshHistory = useCallback(async () => {
-    if (!services.supabase) return;
+    if (!services.supabase || authStatus !== "signed_in" || !user) return;
+    const requestEpoch = authEpoch.current;
     try {
       const response = await fetch("/api/crossings");
       const data = await response.json();
-      if (response.ok && Array.isArray(data.crossings)) setHistory(data.crossings);
+      if (requestEpoch === authEpoch.current && response.ok && Array.isArray(data.crossings)) {
+        setHistory(data.crossings);
+      }
     } catch {
       // History is supplementary; the active conversation remains usable.
     }
-  }, [services.supabase]);
+  }, [authStatus, services.supabase, user]);
 
   const refreshProfile = useCallback(async () => {
-    if (!services.supabase) {
-      setProfileMode("example");
+    if (!services.supabase || authStatus !== "signed_in" || !user) {
       return false;
     }
+    const requestEpoch = authEpoch.current;
     setProfileMode((current) => current === "live" ? current : "connecting");
     try {
-      const session = await ensureAnonymousSession();
-      if (!session) throw new Error("No Supabase session");
-      const response = await fetch("/api/memories");
-      const data = await response.json();
-      if (!response.ok || !Array.isArray(data.memories)) throw new Error(data.error || "Profile unavailable");
-      if (!data.memories.length) {
-        setMemories(demoMemories);
-        setLensId(demoMemories[0].id);
+      const [memoryResponse, profileResponse] = await Promise.all([
+        fetch("/api/memories", { cache: "no-store" }),
+        fetch("/api/profile", { cache: "no-store" }),
+      ]);
+      const [memoryData, profileData] = await Promise.all([
+        memoryResponse.json(),
+        profileResponse.json(),
+      ]);
+      if (requestEpoch !== authEpoch.current) return false;
+      if (!memoryResponse.ok || !Array.isArray(memoryData.memories)) {
+        throw new Error(memoryData.error || "Memory profile unavailable");
+      }
+      if (!profileResponse.ok || !profileData.profile) {
+        throw new Error(profileData.error || "Account profile unavailable");
+      }
+
+      setUserProfile(profileData.profile as UserProfile);
+      if (!memoryData.memories.length) {
+        setMemories([]);
+        setLensId(null);
         setProfileMode("empty");
       } else {
-        const saved = data.memories.map((row: Record<string, unknown>) => normaliseDatabaseMemory(row));
+        const saved = memoryData.memories.map((row: Record<string, unknown>) => normaliseDatabaseMemory(row));
         setMemories(saved);
         setLensId((current) => saved.some((memory: LetheMemory) => memory.id === current && memory.status !== "released")
           ? current
@@ -813,17 +936,20 @@ export function LetheApp({ services }: { services: Services }) {
       await refreshHistory();
       return true;
     } catch {
-      setMemories(demoMemories);
-      setLensId(demoMemories[0].id);
-      setProfileMode("error");
+      if (requestEpoch === authEpoch.current) {
+        setMemories([]);
+        setLensId(null);
+        setProfileMode("error");
+      }
       return false;
     }
-  }, [refreshHistory, services.supabase]);
+  }, [authStatus, refreshHistory, services.supabase, user]);
 
   useEffect(() => {
+    if (authStatus !== "signed_in" || !user) return;
     const timer = window.setTimeout(() => void refreshProfile(), 0);
     return () => window.clearTimeout(timer);
-  }, [refreshProfile]);
+  }, [authStatus, refreshProfile, user]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -831,9 +957,10 @@ export function LetheApp({ services }: { services: Services }) {
 
   const activeMemories = useMemo(() => memories.filter((memory) => memory.status !== "released"), [memories]);
   const lensMemory = activeMemories.find((memory) => memory.id === lensId) ?? activeMemories[0] ?? null;
-  const exampleMode = profileMode !== "live";
-  const aiReady = aiConnection.status === "connected" || aiConnection.status === "api";
-  const liveQuestionUnavailable = profileMode === "live" && !aiReady;
+  const exampleMode = previewMode;
+  const aiReady = authStatus === "signed_in" && (aiConnection.status === "connected" || aiConnection.status === "api");
+  const liveQuestionUnavailable = authStatus === "signed_in" && profileMode === "live" && !aiReady;
+  const memoryRequired = authStatus === "signed_in" && !lensMemory;
 
   const runCrossing = async (rawQuestion?: string) => {
     const question = (rawQuestion ?? draft).trim();
@@ -852,11 +979,10 @@ export function LetheApp({ services }: { services: Services }) {
     setDraft("");
     setSending(true);
     try {
-      if (profileMode === "live") await ensureAnonymousSession();
       const response = await fetch("/api/compare", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(profileMode === "live"
+        body: JSON.stringify(authStatus === "signed_in"
           ? {
               question,
               memoryIds: memories.map((memory) => memory.id),
@@ -868,7 +994,7 @@ export function LetheApp({ services }: { services: Services }) {
               memories,
               releasedMemoryIds: [lensMemory.id],
               demo: true,
-              useAi: aiReady,
+              useAi: false,
             }),
       });
       const data = await response.json();
@@ -894,8 +1020,7 @@ export function LetheApp({ services }: { services: Services }) {
     setDraft("");
     setSending(true);
     try {
-      if (!services.supabase) throw new Error("Connect Supabase to save a private memory.");
-      await ensureAnonymousSession();
+      if (authStatus !== "signed_in" || !user) throw new Error("Sign in to save a private memory.");
       const today = new Date().toISOString().slice(0, 10);
       const memory: LetheMemory = {
         id: crypto.randomUUID(),
@@ -923,6 +1048,13 @@ export function LetheApp({ services }: { services: Services }) {
       if (!response.ok || !data.saved) throw new Error(data.error || "This memory could not be saved");
       setEntries((current) => current.map((entry) => entry.id === entryId ? { ...entry, status: "complete" } as ChatEntry : entry));
       setComposerMode("ask");
+      if (!userProfile?.onboardingCompleted) {
+        void fetch("/api/profile", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ onboardingCompleted: true }),
+        });
+      }
       await refreshProfile();
     } catch (error) {
       const message = error instanceof Error ? error.message : "This memory could not be saved";
@@ -933,10 +1065,9 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const persistMemoryChange = async (memory: LetheMemory, status: MemoryStatus) => {
-    if (profileMode !== "live") return;
+    if (profileMode !== "live" || authStatus !== "signed_in") return;
     setMemorySaving(true);
     try {
-      await ensureAnonymousSession();
       const response = await fetch(`/api/memories/${memory.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -954,6 +1085,7 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const extractConversation = async (title: string, text: string) => {
+    if (authStatus !== "signed_in") return;
     setImporting(true);
     try {
       const response = await fetch("/api/extract", {
@@ -973,10 +1105,9 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const saveImportedMemories = async (approved: LetheMemory[]) => {
-    if (!importDraft) return;
+    if (!importDraft || authStatus !== "signed_in") return;
     setImporting(true);
     try {
-      await ensureAnonymousSession();
       const response = await fetch("/api/memories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -987,6 +1118,13 @@ export function LetheApp({ services }: { services: Services }) {
       });
       const data = await response.json();
       if (!response.ok || !data.saved) throw new Error(data.error || "Approved memories could not be saved");
+      if (!userProfile?.onboardingCompleted) {
+        void fetch("/api/profile", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ onboardingCompleted: true }),
+        });
+      }
       await refreshProfile();
       setImportDraft(null);
       setImportOpen(false);
@@ -999,11 +1137,25 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const openMemoryLog = useCallback(() => {
+    if (authStatus !== "signed_in") {
+      setPreviewMode(false);
+      return;
+    }
     setMemoryOpen(false);
     setComposerMenuOpen(false);
     setComposerMode("remember");
     window.setTimeout(() => composerRef.current?.focus(), 0);
-  }, []);
+  }, [authStatus]);
+
+  const openImport = useCallback(() => {
+    if (authStatus !== "signed_in") {
+      setPreviewMode(false);
+      return;
+    }
+    setMemoryOpen(false);
+    setComposerMenuOpen(false);
+    setImportOpen(true);
+  }, [authStatus]);
 
   const startNewChat = useCallback(() => {
     setEntries([]);
@@ -1039,6 +1191,47 @@ export function LetheApp({ services }: { services: Services }) {
     else void runCrossing();
   };
 
+  const enterPreview = () => {
+    setPreviewMode(true);
+    setMemories(demoMemories);
+    setLensId(demoMemories[0].id);
+    setProfileMode("example");
+    setHistory([]);
+    setEntries([]);
+    setAiConnection({ connected: false, status: "unavailable" });
+  };
+
+  const signOut = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || accountBusy) return;
+    setAccountBusy(true);
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    setAccountBusy(false);
+    if (error) notify(error.message);
+  };
+
+  const saveDisplayName = async (displayName: string) => {
+    const response = await fetch("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.profile) throw new Error(data.error || "Name could not be saved.");
+    setUserProfile(data.profile as UserProfile);
+    notify("Display name updated");
+  };
+
+  const finishPasswordReset = () => {
+    setPasswordResetOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("reset");
+    url.searchParams.delete("verified");
+    url.searchParams.delete("authError");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    notify("Password updated");
+  };
+
   const aiLabel = aiConnection.status === "connected"
     ? aiConnection.planType ? `ChatGPT ${aiConnection.planType}` : "ChatGPT connected"
     : aiConnection.status === "api"
@@ -1049,6 +1242,27 @@ export function LetheApp({ services }: { services: Services }) {
           ? "Start companion"
           : "Connect ChatGPT";
 
+  const displayName = userProfile?.displayName
+    || (typeof user?.user_metadata?.display_name === "string" ? user.user_metadata.display_name : null)
+    || (typeof user?.user_metadata?.name === "string" ? user.user_metadata.name : null)
+    || user?.email?.split("@")[0]
+    || "Lethe explorer";
+  const accountInitial = displayName.trim().charAt(0).toUpperCase() || "L";
+  const emptyAccount = authStatus === "signed_in" && profileMode === "empty";
+  const profileError = authStatus === "signed_in" && profileMode === "error";
+
+  if (authStatus === "checking") {
+    return (
+      <main className="auth-shell auth-shell--loading">
+        <div className="auth-loading"><span><Waves size={22} /></span><RefreshCw className="spin" size={18} /><p>Opening your private Lethe space…</p></div>
+      </main>
+    );
+  }
+
+  if (!user && !previewMode) {
+    return <AuthGate configured={authStatus !== "unconfigured"} onPreview={enterPreview} />;
+  }
+
   return (
     <div className="chat-app">
       <header className="chat-header">
@@ -1057,9 +1271,9 @@ export function LetheApp({ services }: { services: Services }) {
           <button className="chat-brand" onClick={startNewChat} type="button"><AssistantMark /><span><strong>Lethe</strong><small>The advice that can question its memory</small></span></button>
         </div>
         <div className="chat-header__right">
-          <button className={`ai-pill ai-pill--${aiConnection.status}`} onClick={() => setAiOpen(true)} type="button"><Bot size={15} /><span>{aiLabel}</span></button>
+          <button className={`ai-pill ai-pill--${aiConnection.status}`} onClick={() => user ? setAiOpen(true) : setPreviewMode(false)} type="button"><Bot size={15} /><span>{user ? aiLabel : "Sign in for AI"}</span></button>
           <button className="memory-pill" onClick={() => setMemoryOpen(true)} type="button"><Waves size={16} /> {activeMemories.length} memories</button>
-          <button aria-label="Start a new chat" className="icon-button new-chat-icon" onClick={startNewChat} type="button"><MessageSquarePlus size={20} /></button>
+          <button aria-label={user ? "Open your account" : "Sign in"} className="account-button" onClick={() => user ? setAccountOpen(true) : setPreviewMode(false)} type="button">{user ? accountInitial : <UserRound size={17} />}</button>
         </div>
       </header>
 
@@ -1068,12 +1282,27 @@ export function LetheApp({ services }: { services: Services }) {
           {!entries.length ? (
             <section className="chat-empty">
               <div className="chat-empty__mark"><Waves size={25} /></div>
-              <h1>What are you trying to figure out?</h1>
-              <p>Ask normally. I’ll answer first, then quietly check whether an old belief changed the advice.</p>
-              <div className="starter-list">
-                {starterPrompts.map((prompt) => <button disabled={sending || liveQuestionUnavailable} key={prompt} onClick={() => void runCrossing(prompt)} type="button">{prompt}<ArrowUp size={16} /></button>)}
-                <button className="starter-list__memory" onClick={openMemoryLog} type="button"><PencilLine size={16} /> Log something I learned</button>
-              </div>
+              <h1>{profileMode === "connecting" ? "Opening your memory…" : emptyAccount ? `Hello, ${displayName}.` : profileError ? "Your memory didn’t load." : "What are you trying to figure out?"}</h1>
+              <p>{profileMode === "connecting"
+                ? "Keeping this account separate from every other Lethe user."
+                : emptyAccount
+                  ? "Start with one thing you have learned about yourself. Lethe needs a memory before it can test how that belief shapes advice."
+                  : profileError
+                    ? "Your account is signed in, but the saved profile is temporarily unavailable. Nothing has been replaced with sample data."
+                    : "Ask normally. I’ll answer first, then quietly check whether an old belief changed the advice."}</p>
+              {emptyAccount ? (
+                <div className="starter-list starter-list--onboarding">
+                  <button className="starter-list__memory" onClick={openMemoryLog} type="button"><PencilLine size={16} /> Tell Lethe one thing to remember <ArrowUp size={16} /></button>
+                  <button onClick={openImport} type="button"><FileUp size={16} /> Import an old conversation <ArrowUp size={16} /></button>
+                </div>
+              ) : profileError ? (
+                <div className="starter-list"><button onClick={() => void refreshProfile()} type="button"><RefreshCw size={16} /> Try loading again <ArrowUp size={16} /></button></div>
+              ) : profileMode !== "connecting" ? (
+                <div className="starter-list">
+                  {starterPrompts.map((prompt) => <button disabled={sending || liveQuestionUnavailable || memoryRequired} key={prompt} onClick={() => void runCrossing(prompt)} type="button">{prompt}<ArrowUp size={16} /></button>)}
+                  <button className="starter-list__memory" onClick={openMemoryLog} type="button"><PencilLine size={16} /> Log something I learned</button>
+                </div>
+              ) : null}
               {exampleMode && <p className="example-note"><BookOpen size={15} /> You’re seeing a sample memory profile. Sample comparisons are never saved.</p>}
             </section>
           ) : (
@@ -1091,6 +1320,7 @@ export function LetheApp({ services }: { services: Services }) {
 
         <div className="composer-wrap">
           {liveQuestionUnavailable && composerMode === "ask" && <div className="composer-warning"><Info size={15} /><span>Connect ChatGPT to ask with your private profile. You can still log memories.</span><button onClick={() => setAiOpen(true)} type="button">Connect</button></div>}
+          {memoryRequired && composerMode === "ask" && <div className="composer-warning"><Info size={15} /><span>Add one memory before asking for a counterfactual.</span><button onClick={openMemoryLog} type="button">Add memory</button></div>}
           <div className={`composer ${composerMode === "remember" ? "composer--remember" : ""}`}>
             {composerMode === "remember" && (
               <div className="composer-mode"><PencilLine size={15} /><span><strong>Save a memory</strong> · only this note will be stored</span><button aria-label="Cancel memory mode" onClick={() => setComposerMode("ask")} type="button"><X size={16} /></button></div>
@@ -1100,7 +1330,7 @@ export function LetheApp({ services }: { services: Services }) {
             )}
             <textarea
               aria-label={composerMode === "remember" ? "Memory to save" : "Message Lethe"}
-              disabled={sending}
+              disabled={sending || (composerMode === "ask" && memoryRequired)}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -1108,7 +1338,7 @@ export function LetheApp({ services }: { services: Services }) {
                   submitComposer();
                 }
               }}
-              placeholder={composerMode === "remember" ? "What should I remember about you?" : "Ask for advice…"}
+              placeholder={composerMode === "remember" ? "What should I remember about you?" : memoryRequired ? "Add a memory first…" : "Ask for advice…"}
               ref={composerRef}
               rows={1}
               value={draft}
@@ -1119,13 +1349,13 @@ export function LetheApp({ services }: { services: Services }) {
                 {composerMenuOpen && (
                   <div className="composer-menu">
                     <button onClick={openMemoryLog} type="button"><PencilLine size={17} /><span><strong>Log a memory</strong><small>Save one thing you learned</small></span></button>
-                    <button onClick={() => { setImportOpen(true); setComposerMenuOpen(false); }} type="button"><FileText size={17} /><span><strong>Import a conversation</strong><small>Review memories before saving</small></span></button>
+                    <button onClick={openImport} type="button"><FileText size={17} /><span><strong>Import a conversation</strong><small>Review memories before saving</small></span></button>
                     <button onClick={() => { setMemoryOpen(true); setComposerMenuOpen(false); }} type="button"><Waves size={17} /><span><strong>Browse memory</strong><small>Choose what shapes the next answer</small></span></button>
                   </div>
                 )}
               </div>
               <span className="composer-hint">Enter to send</span>
-              <button aria-label="Send" className="send-button" disabled={!draft.trim() || sending || (composerMode === "ask" && liveQuestionUnavailable)} onClick={submitComposer} type="button">{sending ? <RefreshCw className="spin" size={19} /> : <ArrowUp size={19} />}</button>
+              <button aria-label="Send" className="send-button" disabled={!draft.trim() || sending || (composerMode === "ask" && (liveQuestionUnavailable || memoryRequired))} onClick={submitComposer} type="button">{sending ? <RefreshCw className="spin" size={19} /> : <ArrowUp size={19} />}</button>
             </div>
           </div>
           <p className="privacy-line">Chat history stays separate from memory. Only notes you explicitly save enter your profile.</p>
@@ -1133,9 +1363,11 @@ export function LetheApp({ services }: { services: Services }) {
       </main>
 
       <HistoryDrawer history={history} onClose={() => setHistoryOpen(false)} onNewChat={startNewChat} onSelect={openHistoryItem} open={historyOpen} />
-      <MemoryDrawer memories={memories} onChangeStatus={persistMemoryChange} onClose={() => setMemoryOpen(false)} onImport={() => { setMemoryOpen(false); setImportOpen(true); }} onLog={openMemoryLog} onSelect={setLensId} open={memoryOpen} profileMode={profileMode} saving={memorySaving} selectedId={lensMemory?.id ?? null} />
+      <MemoryDrawer memories={memories} onChangeStatus={persistMemoryChange} onClose={() => setMemoryOpen(false)} onImport={openImport} onLog={openMemoryLog} onSelect={setLensId} open={memoryOpen} profileMode={profileMode} saving={memorySaving} selectedId={lensMemory?.id ?? null} />
       <ImportDialog aiReady={aiReady} busy={importing} draft={importDraft} key={importDraft ? "review" : "paste"} onBack={() => setImportDraft(null)} onClose={() => { setImportOpen(false); setImportDraft(null); }} onExtract={extractConversation} onSave={saveImportedMemories} open={importOpen} />
       <AiConnectionDialog busy={aiBusy} connection={aiConnection} deviceLogin={deviceLogin} onClose={() => setAiOpen(false)} onConnect={() => void startChatGptLogin()} onDisconnect={() => void disconnectChatGpt()} open={aiOpen} services={services} />
+      {user && <AccountDialog aiConnected={aiConnection.status === "connected"} aiLabel={aiLabel} busy={accountBusy} displayName={displayName} memoryCount={activeMemories.length} onClose={() => setAccountOpen(false)} onOpenAi={() => { setAccountOpen(false); setAiOpen(true); }} onSaveName={saveDisplayName} onSignOut={signOut} open={accountOpen} user={user} />}
+      <PasswordResetDialog onComplete={finishPasswordReset} open={passwordResetOpen && Boolean(user)} />
 
       {toast && <div className="app-toast" role="status"><Check size={16} /> {toast}</div>}
     </div>

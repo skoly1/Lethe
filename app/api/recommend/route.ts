@@ -2,21 +2,26 @@ import { NextResponse } from "next/server";
 import {
   generateStructured,
   getAiErrorResponse,
-  hasConfiguredAiProvider,
 } from "@/lib/ai/generate";
-import { makeDemoRecommendation } from "@/lib/lethe/demo";
 import { RecommendationSchema, RecommendRequestSchema } from "@/lib/lethe/schemas";
 import type { LetheMemory } from "@/lib/lethe/types";
+import { getVerifiedSupabaseUser } from "@/lib/supabase/auth";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const auth = await getVerifiedSupabaseUser();
+  if (!auth.ok) {
+    return NextResponse.json(
+      { error: auth.message, code: auth.code },
+      { status: auth.status },
+    );
+  }
+
   const parsed = RecommendRequestSchema.safeParse(await request.json());
   if (!parsed.success) {
     return NextResponse.json({ error: "Question or memory profile is invalid." }, { status: 400 });
   }
-
-  if (!hasConfiguredAiProvider()) return NextResponse.json({ mode: "demo", recommendation: makeDemoRecommendation() });
 
   try {
     const memories = parsed.data.memories as LetheMemory[];
@@ -25,6 +30,7 @@ export async function POST(request: Request) {
       input: JSON.stringify({ question: parsed.data.question, memories }),
       schema: RecommendationSchema,
       schemaName: "lethe_recommendation",
+      userId: auth.user.id,
     });
     return NextResponse.json({ mode: "live", recommendation: response.output });
   } catch (error) {

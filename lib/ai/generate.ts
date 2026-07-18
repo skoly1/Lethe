@@ -29,6 +29,13 @@ export function hasConfiguredAiProvider() {
 function normaliseProviderError(error: unknown): AiProviderError {
   if (error instanceof AiProviderError) return error;
   if (error instanceof CodexGatewayError) {
+    if (error.code === "lethe_auth_required") {
+      return new AiProviderError(
+        "Sign in to use your ChatGPT connection.",
+        401,
+        "lethe_auth_required",
+      );
+    }
     if (error.status === 401 || error.code === "chatgpt_not_connected") {
       return new AiProviderError(
         "Connect your ChatGPT subscription to continue.",
@@ -61,14 +68,16 @@ export async function generateStructured<T>({
   input,
   schema,
   schemaName,
+  userId,
 }: {
   instructions: string;
   input: string;
   schema: ZodType<T>;
   schemaName: string;
+  userId: string;
 }): Promise<{ output: T; provider: AiProvider }> {
   const openai = getOpenAIClient();
-  const useCodex = isCodexGatewayConfigured() && (await isCodexPreferred() || !openai);
+  const useCodex = isCodexGatewayConfigured() && (await isCodexPreferred(userId) || !openai);
 
   try {
     if (useCodex) {
@@ -76,6 +85,7 @@ export async function generateStructured<T>({
         instructions,
         input,
         outputSchema: z.toJSONSchema(schema) as Record<string, unknown>,
+        userId,
       });
       return { output: schema.parse(response.output), provider: "chatgpt-codex" };
     }

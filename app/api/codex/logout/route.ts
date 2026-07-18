@@ -5,11 +5,19 @@ import {
   logoutCodex,
   preferCodexProvider,
 } from "@/lib/codex/gateway";
+import { getVerifiedSupabaseUser } from "@/lib/supabase/auth";
 
 export async function POST(request: Request) {
   try {
     assertSameOriginRequest(request);
-    const result = await logoutCodex();
+    const auth = await getVerifiedSupabaseUser();
+    if (!auth.ok) {
+      return NextResponse.json(
+        { error: auth.message, code: auth.code },
+        { status: auth.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const result = await logoutCodex(auth.user.id);
     await preferCodexProvider(false);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

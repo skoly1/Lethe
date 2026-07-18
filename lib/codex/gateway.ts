@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
 import type { CodexAccount, CodexDeviceLogin } from "./types";
+import { deriveCodexSessionId } from "./identity";
 
-const SESSION_COOKIE = "lethe_codex_session";
+export { deriveCodexSessionId } from "./identity";
+
 const PROVIDER_COOKIE = "lethe_ai_provider";
-const SESSION_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const LOCAL_IDENTITY_SECRET = "lethe-local-codex-identity-development-v1";
 
 type GatewayConfig = {
   url: string;
@@ -62,26 +64,34 @@ export function assertSameOriginRequest(request: Request) {
   }
 }
 
-async function getSessionId() {
-  const cookieStore = await cookies();
-  const existing = cookieStore.get(SESSION_COOKIE)?.value;
-  if (existing && SESSION_PATTERN.test(existing)) return existing;
-
-  const sessionId = crypto.randomUUID();
-  cookieStore.set(SESSION_COOKIE, sessionId, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  return sessionId;
+function getCodexIdentitySecret() {
+  const configured = process.env.LETHE_CODEX_IDENTITY_SECRET?.trim();
+  if (configured && configured.length >= 32) return configured;
+  if (!configured && process.env.NODE_ENV !== "production") {
+    return LOCAL_IDENTITY_SECRET;
+  }
+  throw new CodexGatewayError(
+    "The ChatGPT companion identity secret is missing or too short.",
+    503,
+    "codex_identity_unconfigured",
+  );
 }
 
-export async function preferCodexProvider(enabled: boolean) {
+async function sessionIdForUser(userId: string) {
+  return deriveCodexSessionId(userId, getCodexIdentitySecret());
+}
+
+export async function preferCodexProvider(enabled: boolean, userId?: string) {
   const cookieStore = await cookies();
   if (enabled) {
-    cookieStore.set(PROVIDER_COOKIE, "codex", {
+    if (!userId) {
+      throw new CodexGatewayError(
+        "A verified Lethe account is required.",
+        401,
+        "lethe_auth_required",
+      );
+    }
+    cookieStore.set(PROVIDER_COOKIE, await sessionIdForUser(userId), {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
@@ -93,13 +103,14 @@ export async function preferCodexProvider(enabled: boolean) {
   }
 }
 
-export async function isCodexPreferred() {
+export async function isCodexPreferred(userId: string) {
   const cookieStore = await cookies();
-  return cookieStore.get(PROVIDER_COOKIE)?.value === "codex";
+  return cookieStore.get(PROVIDER_COOKIE)?.value === await sessionIdForUser(userId);
 }
 
 async function gatewayRequest<T>(
   path: string,
+  userId: string,
   init: RequestInit = {},
   timeoutMs = 15_000,
 ): Promise<T> {
@@ -112,7 +123,7 @@ async function gatewayRequest<T>(
     );
   }
 
-  const sessionId = await getSessionId();
+  const sessionId = await sessionIdForUser(userId);
   let response: Response;
   try {
     response = await fetch(`${config.url}${path}`, {
@@ -145,21 +156,23 @@ async function gatewayRequest<T>(
   return body;
 }
 
-export function getCodexAccount() {
-  return gatewayRequest<CodexAccount>("/v1/account", { method: "GET" }, 20_000);
+export function getCodexAccount(userId: string) {
+  return gatewayRequest<CodexAccount>("/v1/account", userId, { method: "GET" }, 20_000);
 }
 
-export function startCodexDeviceLogin() {
+export function startCodexDeviceLogin(userId: string) {
   return gatewayRequest<CodexDeviceLogin>(
     "/v1/auth/device",
+    userId,
     { method: "POST", body: "{}" },
     30_000,
   );
 }
 
-export function logoutCodex() {
+export function logoutCodex(userId: string) {
   return gatewayRequest<{ disconnected: boolean }>(
     "/v1/auth/logout",
+    userId,
     { method: "POST", body: "{}" },
     20_000,
   );
@@ -169,13 +182,16 @@ export function generateWithCodex<T>({
   instructions,
   input,
   outputSchema,
+  userId,
 }: {
   instructions: string;
   input: string;
   outputSchema: Record<string, unknown>;
+  userId: string;
 }) {
   return gatewayRequest<{ output: T; model?: string }>(
     "/v1/generate",
+    userId,
     {
       method: "POST",
       body: JSON.stringify({ instructions, input, outputSchema }),

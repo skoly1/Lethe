@@ -14,15 +14,3 @@ export function getSupabaseBrowserClient() {
   browserClient ??= createBrowserClient<Database>(url, anonKey);
   return browserClient;
 }
-
-export async function ensureAnonymousSession() {
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase) return null;
-
-  const { data } = await supabase.auth.getSession();
-  if (data.session) return data.session;
-
-  const { data: signedIn, error } = await supabase.auth.signInAnonymously();
-  if (error) throw error;
-  return signedIn.session;
-}

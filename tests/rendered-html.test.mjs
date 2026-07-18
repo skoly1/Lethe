@@ -23,17 +23,14 @@ async function callApi(path, init) {
   );
 }
 
-test("server-renders the conversation-first Lethe app", async () => {
+test("server-renders the private account bootstrap", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
   assert.match(html, /<title>Lethe — Advice that can question its memory<\/title>/i);
-  assert.match(html, /What are you trying to figure out/i);
-  assert.match(html, /Ask normally\. I’ll answer first/i);
-  assert.match(html, /Log something I learned/i);
-  assert.match(html, /Ask for advice/i);
+  assert.match(html, /Opening your private Lethe space/i);
   assert.doesNotMatch(html, /THE PRODUCT IN THREE STEPS|How it works|Try the example/i);
   assert.doesNotMatch(html, /One three-year-old memory changed the answer/i);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
@@ -72,4 +69,30 @@ test("keeps sample comparisons explicit and unsaved", async () => {
   assert.equal(body.persisted, false);
   assert.equal(body.crossingId, null);
   assert.equal(body.receipt.sensitivityScore, 87);
+});
+
+test("requires a Lethe account before any real AI or ChatGPT request", async () => {
+  const requests = [
+    ["/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Private note",
+        text: "I protect quiet mornings because they help me do focused work.",
+      }),
+    }],
+    ["/api/recommend", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: "Should I change my routine?", memories: [] }),
+    }],
+    ["/api/codex/account", { method: "GET" }],
+  ];
+
+  for (const [path, init] of requests) {
+    const response = await callApi(path, init);
+    assert.equal(response.status, 401, path);
+    const body = await response.json();
+    assert.equal(body.code, "lethe_auth_required", path);
+  }
 });

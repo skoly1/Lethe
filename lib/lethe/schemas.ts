@@ -121,6 +121,7 @@ const QuestionSchema = z.string().min(8).max(1_000);
 const DemoCompareRequestSchema = z
   .object({
     demo: z.literal(true),
+    useAi: z.boolean().optional().default(false),
     question: QuestionSchema,
     memories: z.array(LetheMemorySchema).min(1).max(100),
     releasedMemoryIds: z.array(z.string().min(1).max(200)).max(50),

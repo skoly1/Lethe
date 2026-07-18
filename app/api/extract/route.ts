@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { zodTextFormat } from "openai/helpers/zod";
+import { generateStructured, getAiErrorResponse } from "@/lib/ai/generate";
 import { ExtractRequestSchema, ExtractionSchema } from "@/lib/lethe/schemas";
-import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
 
 export const runtime = "nodejs";
 
@@ -14,42 +13,18 @@ export async function POST(request: Request) {
     );
   }
 
-  const openai = getOpenAIClient();
-  if (!openai) {
-    return NextResponse.json(
-      { error: "Memory extraction is unavailable because OpenAI is not configured." },
-      { status: 503 },
-    );
-  }
-
   try {
-    const response = await openai.responses.parse({
-      model: getOpenAIModel(),
-      store: false,
+    const response = await generateStructured({
       instructions: `You are Lethe, an identity-memory analyst. Extract only claims the speaker makes about their own preferences, aversions, identity, constraints, habits, goals, relationships, or context. Preserve uncertainty. Distinguish enduring identity from temporary circumstance. Evidence excerpts must be short, exact fragments from the supplied text. Dates must be ISO-8601 when known, otherwise null. Set reviewAt when a claim is old, situational, contradicted, or likely to expire. Confidence must be between 0 and 1. Never diagnose the person.`,
-      input: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "input_text",
-              text: `Source title: ${parsed.data.title}\nSource date: ${parsed.data.sourceDate ?? "unknown"}\n\n${parsed.data.text}`,
-            },
-          ],
-        },
-      ],
-      text: {
-        format: zodTextFormat(ExtractionSchema, "lethe_memory_extraction"),
-      },
+      input: `Source title: ${parsed.data.title}\nSource date: ${parsed.data.sourceDate ?? "unknown"}\n\n${parsed.data.text}`,
+      schema: ExtractionSchema,
+      schemaName: "lethe_memory_extraction",
     });
 
-    if (!response.output_parsed) throw new Error("No parsed extraction returned");
-    return NextResponse.json({ mode: "live", ...response.output_parsed });
+    return NextResponse.json({ mode: "live", ...response.output });
   } catch (error) {
     console.error("Lethe extraction failed", error);
-    return NextResponse.json(
-      { error: "The memory pass could not finish. Try a smaller conversation." },
-      { status: 502 },
-    );
+    const response = getAiErrorResponse(error, "The memory pass could not finish. Try a smaller conversation.");
+    return NextResponse.json(response.body, { status: response.status });
   }
 }

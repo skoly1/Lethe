@@ -1,0 +1,114 @@
+import { zodTextFormat } from "openai/helpers/zod";
+import { z, type ZodType } from "zod";
+import {
+  CodexGatewayError,
+  generateWithCodex,
+  isCodexGatewayConfigured,
+  isCodexPreferred,
+} from "@/lib/codex/gateway";
+import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
+
+export type AiProvider = "chatgpt-codex" | "openai-api";
+
+export class AiProviderError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(message: string, status = 502, code = "ai_provider_error") {
+    super(message);
+    this.name = "AiProviderError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function hasConfiguredAiProvider() {
+  return Boolean(getOpenAIClient()) || isCodexGatewayConfigured();
+}
+
+function normaliseProviderError(error: unknown): AiProviderError {
+  if (error instanceof AiProviderError) return error;
+  if (error instanceof CodexGatewayError) {
+    if (error.status === 401 || error.code === "chatgpt_not_connected") {
+      return new AiProviderError(
+        "Connect your ChatGPT subscription to continue.",
+        401,
+        "codex_auth_required",
+      );
+    }
+    if (error.status === 429) {
+      return new AiProviderError(
+        "Your ChatGPT plan has reached its current Codex usage limit.",
+        429,
+        "codex_usage_limit",
+      );
+    }
+    return new AiProviderError(error.message, error.status, error.code);
+  }
+
+  const candidate = error as { status?: unknown; code?: unknown } | null;
+  if (candidate?.status === 401) {
+    return new AiProviderError("The configured OpenAI API key was rejected.", 401, "openai_auth_error");
+  }
+  if (candidate?.status === 429) {
+    return new AiProviderError("The configured OpenAI API project has reached its usage limit.", 429, "openai_usage_limit");
+  }
+  return new AiProviderError("The AI provider could not finish the request.");
+}
+
+export async function generateStructured<T>({
+  instructions,
+  input,
+  schema,
+  schemaName,
+}: {
+  instructions: string;
+  input: string;
+  schema: ZodType<T>;
+  schemaName: string;
+}): Promise<{ output: T; provider: AiProvider }> {
+  const openai = getOpenAIClient();
+  const useCodex = isCodexGatewayConfigured() && (await isCodexPreferred() || !openai);
+
+  try {
+    if (useCodex) {
+      const response = await generateWithCodex<unknown>({
+        instructions,
+        input,
+        outputSchema: z.toJSONSchema(schema) as Record<string, unknown>,
+      });
+      return { output: schema.parse(response.output), provider: "chatgpt-codex" };
+    }
+
+    if (!openai) {
+      throw new AiProviderError(
+        "Connect ChatGPT or configure an OpenAI API key to continue.",
+        503,
+        "ai_provider_unconfigured",
+      );
+    }
+
+    const response = await openai.responses.parse({
+      model: getOpenAIModel(),
+      store: false,
+      instructions,
+      input: [{ role: "user", content: [{ type: "input_text", text: input }] }],
+      text: { format: zodTextFormat(schema, schemaName) },
+    });
+    if (!response.output_parsed) throw new Error("No structured output returned");
+    return { output: schema.parse(response.output_parsed), provider: "openai-api" };
+  } catch (error) {
+    throw normaliseProviderError(error);
+  }
+}
+
+export function getAiErrorResponse(error: unknown, fallback: string) {
+  const normalised = error instanceof AiProviderError ? error : normaliseProviderError(error);
+  return {
+    status: normalised.status,
+    body: {
+      error: normalised.message || fallback,
+      code: normalised.code,
+    },
+  };
+}

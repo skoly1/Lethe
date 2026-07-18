@@ -1,4 +1,5 @@
 import { LetheApp } from "@/components/lethe-app";
+import { isCodexGatewayConfigured } from "@/lib/codex/gateway";
 
 export default function Home() {
   const supabaseConfigured = Boolean(
@@ -12,6 +13,7 @@ export default function Home() {
       services={{
         supabase: supabaseConfigured,
         openai: openaiConfigured,
+        codex: isCodexGatewayConfigured(),
       }}
     />
   );

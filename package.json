@@ -9,9 +9,12 @@
     "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev",
     "build": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
     "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
+    "codex:install": "npm --prefix codex-gateway install",
+    "codex:gateway": "npm --prefix codex-gateway start",
+    "test:gateway": "npm --prefix codex-gateway test",
     "test": "npm run build && node --test tests/rendered-html.test.mjs",
     "test:backend": "node --env-file=.env.local scripts/backend-smoke.mjs",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern codex-gateway/.data --ignore-pattern codex-gateway/node_modules",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

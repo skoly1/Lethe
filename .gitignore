@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+/codex-gateway/node_modules
+/codex-gateway/.data
 /.pnp
 .pnp.*
 .yarn/*

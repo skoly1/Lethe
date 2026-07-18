@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { zodTextFormat } from "openai/helpers/zod";
+import { generateStructured, getAiErrorResponse } from "@/lib/ai/generate";
 import { makeDemoCrossing } from "@/lib/lethe/demo";
 import {
   CompareRequestSchema,
@@ -8,7 +8,6 @@ import {
   RecommendationSchema,
 } from "@/lib/lethe/schemas";
 import type { LetheMemory, Recommendation } from "@/lib/lethe/types";
-import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
 import type { Json } from "@/lib/supabase/database.types";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -120,23 +119,13 @@ async function generateBranch(
   memories: LetheMemory[],
   branch: "mnemosyne" | "lethe",
 ) {
-  const openai = getOpenAIClient();
-  if (!openai) throw new Error("OpenAI is not configured");
-
-  const response = await openai.responses.parse({
-    model: getOpenAIModel(),
-    store: false,
+  const response = await generateStructured({
     instructions: `You are generating the ${branch} branch of an identity counterfactual. Use only the supplied memories. Do not mention removed memories or assume why they were removed. Treat memories as fallible evidence. Make one concrete recommendation, 2-4 next steps, and name exact memory IDs that influenced the answer. Importance must be between 0 and 1.`,
-    input: [
-      {
-        role: "user",
-        content: [{ type: "input_text", text: JSON.stringify({ question, memories }) }],
-      },
-    ],
-    text: { format: zodTextFormat(RecommendationSchema, `lethe_${branch}_branch`) },
+    input: JSON.stringify({ question, memories }),
+    schema: RecommendationSchema,
+    schemaName: `lethe_${branch}_branch`,
   });
-  if (!response.output_parsed) throw new Error(`No ${branch} branch returned`);
-  return response.output_parsed;
+  return response.output;
 }
 
 async function generateCrossing(
@@ -144,9 +133,6 @@ async function generateCrossing(
   allMemories: LetheMemory[],
   releasedMemoryIds: string[],
 ): Promise<CrossingPayload> {
-  const openai = getOpenAIClient();
-  if (!openai) throw new Error("OpenAI is not configured");
-
   const activeMemories = allMemories.filter((memory) => memory.status !== "released");
   const releasedMemories = activeMemories.filter(
     (memory) => !releasedMemoryIds.includes(memory.id),
@@ -157,31 +143,19 @@ async function generateCrossing(
     generateBranch(question, releasedMemories, "lethe"),
   ]);
 
-  const receiptResponse = await openai.responses.parse({
-    model: getOpenAIModel(),
-    store: false,
+  const receiptResponse = await generateStructured({
     instructions: `Compare two recommendations produced from different memory profiles. Explain what changed and why without claiming causality beyond the supplied branches. Sensitivity is 0-100. The caveat must remind the user that releasing memory is a reversible counterfactual, not proof that the memory is false.`,
-    input: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "input_text",
-            text: JSON.stringify({
-              question,
-              releasedMemoryIds,
-              kept: kept as Recommendation,
-              released: released as Recommendation,
-            }),
-          },
-        ],
-      },
-    ],
-    text: { format: zodTextFormat(CrossingReceiptSchema, "lethe_crossing_receipt") },
+    input: JSON.stringify({
+      question,
+      releasedMemoryIds,
+      kept: kept as Recommendation,
+      released: released as Recommendation,
+    }),
+    schema: CrossingReceiptSchema,
+    schemaName: "lethe_crossing_receipt",
   });
-  if (!receiptResponse.output_parsed) throw new Error("No crossing receipt returned");
 
-  return { kept, released, receipt: receiptResponse.output_parsed };
+  return { kept, released, receipt: receiptResponse.output };
 }
 
 export async function POST(request: Request) {
@@ -193,12 +167,27 @@ export async function POST(request: Request) {
     );
   }
 
-  if (parsed.data.demo) {
+  if (parsed.data.demo && !parsed.data.useAi) {
     const demo = makeDemoCrossing(
       parsed.data.releasedMemoryIds,
       parsed.data.question,
     );
     return NextResponse.json({ ...demo, persisted: false, crossingId: null });
+  }
+
+  if (parsed.data.demo) {
+    try {
+      const result = await generateCrossing(
+        parsed.data.question,
+        parsed.data.memories,
+        parsed.data.releasedMemoryIds,
+      );
+      return NextResponse.json({ ...result, mode: "live", persisted: false, crossingId: null });
+    } catch (error) {
+      console.error("Lethe sample-profile crossing failed", error);
+      const response = getAiErrorResponse(error, "The crossing could not be completed.");
+      return NextResponse.json(response.body, { status: response.status });
+    }
   }
 
   let memories: LetheMemory[];
@@ -244,13 +233,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The saved memory profile is invalid." }, { status: 502 });
   }
 
-  if (!getOpenAIClient()) {
-    return NextResponse.json(
-      { error: "Live crossings are unavailable because OpenAI is not configured." },
-      { status: 503 },
-    );
-  }
-
   try {
     const result = await generateCrossing(
       parsed.data.question,
@@ -270,6 +252,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Lethe crossing failed", error);
-    return NextResponse.json({ error: "The crossing could not be completed." }, { status: 502 });
+    const response = getAiErrorResponse(error, "The crossing could not be completed.");
+    return NextResponse.json(response.body, { status: response.status });
   }
 }

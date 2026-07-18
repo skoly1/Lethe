@@ -2,14 +2,18 @@
 
 import {
   ArrowUp,
+  Bot,
   BookOpen,
   Check,
   ChevronDown,
   Clock3,
+  Copy,
+  ExternalLink,
   FileText,
   FileUp,
   History,
   Info,
+  LogOut,
   Menu,
   MessageSquarePlus,
   Paperclip,
@@ -17,6 +21,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Waves,
@@ -30,15 +35,30 @@ import type {
   MemoryStatus,
   Recommendation,
 } from "@/lib/lethe/types";
+import type { CodexAccount, CodexDeviceLogin } from "@/lib/codex/types";
 import { ensureAnonymousSession } from "@/lib/supabase/client";
 
 type Services = {
   supabase: boolean;
   openai: boolean;
+  codex: boolean;
 };
 
 type ProfileMode = "connecting" | "live" | "empty" | "example" | "error";
 type ComposerMode = "ask" | "remember";
+type AiConnectionStatus =
+  | "checking"
+  | "connecting"
+  | "connected"
+  | "disconnected"
+  | "offline"
+  | "api"
+  | "unavailable";
+
+type AiConnection = CodexAccount & {
+  status: AiConnectionStatus;
+  error?: string | null;
+};
 
 type ImportDraft = {
   title: string;
@@ -476,7 +496,7 @@ function ImportDialog({
         {!draft ? (
           <>
             <p className="modal-intro">Paste an old AI conversation or note. Lethe proposes memories; nothing is saved until you approve it.</p>
-            {!aiReady && <div className="inline-warning"><Info size={17} /><p>Conversation extraction needs an OpenAI API key. You can still add a memory directly from the chat composer.</p></div>}
+            {!aiReady && <div className="inline-warning"><Info size={17} /><p>Conversation extraction needs ChatGPT or an OpenAI API key. You can still add a memory directly from the chat composer.</p></div>}
             <label className="app-field"><span>Source name</span><input onChange={(event) => setTitle(event.target.value)} value={title} /></label>
             <label className="app-field"><span>Conversation or note</span><textarea onChange={(event) => setText(event.target.value)} placeholder="Paste text here…" rows={9} value={text} /></label>
             <input className="sr-only" ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" onChange={async (event) => {
@@ -512,6 +532,119 @@ function ImportDialog({
   );
 }
 
+function AiConnectionDialog({
+  open,
+  connection,
+  deviceLogin,
+  services,
+  busy,
+  onClose,
+  onConnect,
+  onDisconnect,
+}: {
+  open: boolean;
+  connection: AiConnection;
+  deviceLogin: CodexDeviceLogin | null;
+  services: Services;
+  busy: boolean;
+  onClose: () => void;
+  onConnect: () => void;
+  onDisconnect: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = closeOnEscape(onClose);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose, open]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  if (!open) return null;
+  const connected = connection.status === "connected";
+  const planLabel = connection.planType
+    ? `${connection.planType.charAt(0).toUpperCase()}${connection.planType.slice(1)} plan`
+    : "ChatGPT plan";
+
+  return (
+    <div className="modal-layer" role="presentation" onMouseDown={onClose}>
+      <section className="modal-card ai-connect-card" aria-modal="true" onMouseDown={(event) => event.stopPropagation()} role="dialog">
+        <div className="modal-card__header">
+          <div><span>AI connection</span><h2>Use your ChatGPT subscription</h2></div>
+          <button aria-label="Close AI connection" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
+        </div>
+
+        <p className="modal-intro">Lethe can use the Codex access included with an eligible ChatGPT plan. This is separate from OpenAI API billing.</p>
+
+        {connected ? (
+          <div className="ai-account-state ai-account-state--connected">
+            <span className="ai-account-state__icon"><ShieldCheck size={22} /></span>
+            <div>
+              <strong>ChatGPT connected</strong>
+              <p>{planLabel}{connection.email ? ` · ${connection.email}` : ""}</p>
+            </div>
+          </div>
+        ) : deviceLogin ? (
+          <div className="device-login">
+            <div className="device-login__status"><RefreshCw className="spin" size={17} /><span><strong>Waiting for ChatGPT</strong><small>Keep this window open after approving access.</small></span></div>
+            <div className="device-code-row">
+              <code>{deviceLogin.userCode}</code>
+              <button aria-label="Copy device code" onClick={async () => {
+                await navigator.clipboard.writeText(deviceLogin.userCode);
+                setCopied(true);
+              }} type="button"><Copy size={16} /> {copied ? "Copied" : "Copy"}</button>
+            </div>
+            <a className="primary-action device-login__link" href={deviceLogin.verificationUrl} rel="noreferrer" target="_blank">Open ChatGPT sign-in <ExternalLink size={16} /></a>
+          </div>
+        ) : connection.status === "offline" ? (
+          <div className="ai-account-state ai-account-state--warning">
+            <span className="ai-account-state__icon"><Info size={21} /></span>
+            <div>
+              <strong>Start the local companion</strong>
+              <p>It keeps the subscription credential on this computer and gives Lethe a narrow, no-tools generation channel.</p>
+              <pre><code>npm run codex:install{"\n"}npm run codex:gateway</code></pre>
+            </div>
+          </div>
+        ) : connection.status === "unavailable" ? (
+          <div className="ai-account-state ai-account-state--warning">
+            <span className="ai-account-state__icon"><Info size={21} /></span>
+            <div><strong>Local companion required</strong><p>Subscription access needs a native Codex process, so it is available in the local app rather than this stateless hosted build.</p></div>
+          </div>
+        ) : connection.status === "api" ? (
+          <div className="ai-account-state">
+            <span className="ai-account-state__icon"><Bot size={21} /></span>
+            <div><strong>OpenAI API is active</strong><p>You can keep using the project API key, or connect ChatGPT to switch this browser to subscription-backed Codex.</p></div>
+          </div>
+        ) : (
+          <div className="ai-account-state">
+            <span className="ai-account-state__icon"><Bot size={21} /></span>
+            <div><strong>ChatGPT is not connected</strong><p>Sign in through OpenAI’s device page. Your password and OAuth tokens never pass through the Lethe web app.</p></div>
+          </div>
+        )}
+
+        {connection.error && !deviceLogin && <div className="inline-warning"><Info size={17} /><p>{connection.error}</p></div>}
+
+        <div className="ai-privacy-note"><ShieldCheck size={15} /><p>Codex owns sign-in, refresh, and logout. Lethe sends only the prompt and structured output schema to the companion; command and file tools are disabled.</p></div>
+
+        <div className="modal-actions">
+          <button className="secondary-action" onClick={onClose} type="button">Close</button>
+          {connected ? (
+            <button className="secondary-action disconnect-action" disabled={busy} onClick={onDisconnect} type="button"><LogOut size={16} /> Disconnect</button>
+          ) : services.codex && connection.status !== "offline" && connection.status !== "connecting" ? (
+            <button className="primary-action" disabled={busy} onClick={onConnect} type="button">{busy ? <RefreshCw className="spin" size={17} /> : <Bot size={17} />} Connect ChatGPT</button>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function LetheApp({ services }: { services: Services }) {
   const [memories, setMemories] = useState<LetheMemory[]>(demoMemories);
   const [profileMode, setProfileMode] = useState<ProfileMode>(services.supabase ? "connecting" : "example");
@@ -528,6 +661,13 @@ export function LetheApp({ services }: { services: Services }) {
   const [importDraft, setImportDraft] = useState<ImportDraft | null>(null);
   const [importing, setImporting] = useState(false);
   const [memorySaving, setMemorySaving] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [deviceLogin, setDeviceLogin] = useState<CodexDeviceLogin | null>(null);
+  const [aiConnection, setAiConnection] = useState<AiConnection>(() => ({
+    connected: false,
+    status: services.codex ? "checking" : services.openai ? "api" : "unavailable",
+  }));
   const [toast, setToast] = useState<string | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -538,6 +678,102 @@ export function LetheApp({ services }: { services: Services }) {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3800);
   }, []);
+
+  const refreshAiConnection = useCallback(async (waitingForLogin = false) => {
+    if (!services.codex) {
+      setAiConnection({
+        connected: false,
+        status: services.openai ? "api" : "unavailable",
+      });
+      return false;
+    }
+
+    try {
+      const response = await fetch("/api/codex/account", { cache: "no-store" });
+      const data = await response.json() as CodexAccount & { error?: string; code?: string };
+      if (response.ok && data.connected) {
+        setAiConnection({ ...data, status: "connected", error: null });
+        if (waitingForLogin) {
+          setDeviceLogin(null);
+          notify("ChatGPT subscription connected");
+        }
+        return true;
+      }
+      if (response.ok) {
+        setAiConnection({
+          ...data,
+          connected: false,
+          status: waitingForLogin ? "connecting" : services.openai ? "api" : "disconnected",
+          error: data.login?.status === "error" ? data.login.error : null,
+        });
+        return false;
+      }
+      setAiConnection({
+        connected: false,
+        status: services.openai ? "api" : data.code === "codex_gateway_offline" ? "offline" : "unavailable",
+        error: data.error || null,
+      });
+      return false;
+    } catch {
+      setAiConnection({
+        connected: false,
+        status: services.openai ? "api" : "offline",
+        error: "The local ChatGPT companion is not running.",
+      });
+      return false;
+    }
+  }, [notify, services.codex, services.openai]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void refreshAiConnection(), 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshAiConnection]);
+
+  useEffect(() => {
+    if (!aiOpen) return;
+    const timer = window.setTimeout(() => void refreshAiConnection(), 0);
+    return () => window.clearTimeout(timer);
+  }, [aiOpen, refreshAiConnection]);
+
+  useEffect(() => {
+    if (!deviceLogin) return;
+    const timer = window.setInterval(() => void refreshAiConnection(true), 2_000);
+    return () => window.clearInterval(timer);
+  }, [deviceLogin, refreshAiConnection]);
+
+  const startChatGptLogin = async () => {
+    if (aiBusy) return;
+    setAiBusy(true);
+    setAiConnection((current) => ({ ...current, status: "connecting", error: null }));
+    try {
+      const response = await fetch("/api/codex/login", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "ChatGPT sign-in could not start.");
+      setDeviceLogin(data as CodexDeviceLogin);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "ChatGPT sign-in could not start.";
+      setAiConnection((current) => ({ ...current, status: services.openai ? "api" : "offline", error: message }));
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const disconnectChatGpt = async () => {
+    if (aiBusy) return;
+    setAiBusy(true);
+    try {
+      const response = await fetch("/api/codex/logout", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "ChatGPT could not be disconnected.");
+      setDeviceLogin(null);
+      setAiConnection({ connected: false, status: services.openai ? "api" : "disconnected" });
+      notify("ChatGPT disconnected");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "ChatGPT could not be disconnected.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const refreshHistory = useCallback(async () => {
     if (!services.supabase) return;
@@ -596,7 +832,8 @@ export function LetheApp({ services }: { services: Services }) {
   const activeMemories = useMemo(() => memories.filter((memory) => memory.status !== "released"), [memories]);
   const lensMemory = activeMemories.find((memory) => memory.id === lensId) ?? activeMemories[0] ?? null;
   const exampleMode = profileMode !== "live";
-  const liveQuestionUnavailable = profileMode === "live" && !services.openai;
+  const aiReady = aiConnection.status === "connected" || aiConnection.status === "api";
+  const liveQuestionUnavailable = profileMode === "live" && !aiReady;
 
   const runCrossing = async (rawQuestion?: string) => {
     const question = (rawQuestion ?? draft).trim();
@@ -631,10 +868,14 @@ export function LetheApp({ services }: { services: Services }) {
               memories,
               releasedMemoryIds: [lensMemory.id],
               demo: true,
+              useAi: aiReady,
             }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "The answer could not finish");
+      if (!response.ok) {
+        if (data.code === "codex_auth_required" || data.code === "codex_gateway_offline") setAiOpen(true);
+        throw new Error(data.error || "The answer could not finish");
+      }
       setEntries((current) => current.map((entry) => entry.id === entryId ? { ...entry, status: "complete", result: data } as ChatEntry : entry));
       if (data.persisted) await refreshHistory();
     } catch (error) {
@@ -798,13 +1039,15 @@ export function LetheApp({ services }: { services: Services }) {
     else void runCrossing();
   };
 
-  const statusLabel = profileMode === "connecting"
-    ? "Connecting"
-    : profileMode === "live"
-      ? "Private memory on"
-      : profileMode === "empty"
-        ? "Private profile ready"
-        : "Example mode";
+  const aiLabel = aiConnection.status === "connected"
+    ? aiConnection.planType ? `ChatGPT ${aiConnection.planType}` : "ChatGPT connected"
+    : aiConnection.status === "api"
+      ? "OpenAI API"
+      : aiConnection.status === "checking" || aiConnection.status === "connecting"
+        ? "Checking AI"
+        : aiConnection.status === "offline"
+          ? "Start companion"
+          : "Connect ChatGPT";
 
   return (
     <div className="chat-app">
@@ -814,7 +1057,7 @@ export function LetheApp({ services }: { services: Services }) {
           <button className="chat-brand" onClick={startNewChat} type="button"><AssistantMark /><span><strong>Lethe</strong><small>The advice that can question its memory</small></span></button>
         </div>
         <div className="chat-header__right">
-          <span className={`connection-pill connection-pill--${profileMode}`}><span /> {statusLabel}</span>
+          <button className={`ai-pill ai-pill--${aiConnection.status}`} onClick={() => setAiOpen(true)} type="button"><Bot size={15} /><span>{aiLabel}</span></button>
           <button className="memory-pill" onClick={() => setMemoryOpen(true)} type="button"><Waves size={16} /> {activeMemories.length} memories</button>
           <button aria-label="Start a new chat" className="icon-button new-chat-icon" onClick={startNewChat} type="button"><MessageSquarePlus size={20} /></button>
         </div>
@@ -847,7 +1090,7 @@ export function LetheApp({ services }: { services: Services }) {
         </div>
 
         <div className="composer-wrap">
-          {liveQuestionUnavailable && composerMode === "ask" && <div className="composer-warning"><Info size={15} /> Add an OpenAI API key to ask with your private profile. You can still log memories.</div>}
+          {liveQuestionUnavailable && composerMode === "ask" && <div className="composer-warning"><Info size={15} /><span>Connect ChatGPT to ask with your private profile. You can still log memories.</span><button onClick={() => setAiOpen(true)} type="button">Connect</button></div>}
           <div className={`composer ${composerMode === "remember" ? "composer--remember" : ""}`}>
             {composerMode === "remember" && (
               <div className="composer-mode"><PencilLine size={15} /><span><strong>Save a memory</strong> · only this note will be stored</span><button aria-label="Cancel memory mode" onClick={() => setComposerMode("ask")} type="button"><X size={16} /></button></div>
@@ -891,7 +1134,8 @@ export function LetheApp({ services }: { services: Services }) {
 
       <HistoryDrawer history={history} onClose={() => setHistoryOpen(false)} onNewChat={startNewChat} onSelect={openHistoryItem} open={historyOpen} />
       <MemoryDrawer memories={memories} onChangeStatus={persistMemoryChange} onClose={() => setMemoryOpen(false)} onImport={() => { setMemoryOpen(false); setImportOpen(true); }} onLog={openMemoryLog} onSelect={setLensId} open={memoryOpen} profileMode={profileMode} saving={memorySaving} selectedId={lensMemory?.id ?? null} />
-      <ImportDialog aiReady={services.openai} busy={importing} draft={importDraft} key={importDraft ? "review" : "paste"} onBack={() => setImportDraft(null)} onClose={() => { setImportOpen(false); setImportDraft(null); }} onExtract={extractConversation} onSave={saveImportedMemories} open={importOpen} />
+      <ImportDialog aiReady={aiReady} busy={importing} draft={importDraft} key={importDraft ? "review" : "paste"} onBack={() => setImportDraft(null)} onClose={() => { setImportOpen(false); setImportDraft(null); }} onExtract={extractConversation} onSave={saveImportedMemories} open={importOpen} />
+      <AiConnectionDialog busy={aiBusy} connection={aiConnection} deviceLogin={deviceLogin} onClose={() => setAiOpen(false)} onConnect={() => void startChatGptLogin()} onDisconnect={() => void disconnectChatGpt()} open={aiOpen} services={services} />
 
       {toast && <div className="app-toast" role="status"><Check size={16} /> {toast}</div>}
     </div>

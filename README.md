@@ -28,6 +28,17 @@ npm install
 npm run dev
 ```
 
+To use a supported ChatGPT/Codex subscription instead of an API key, Lethe also
+needs the stateful Codex companion in `codex-gateway/`:
+
+```bash
+npm run codex:install
+npm run codex:gateway
+```
+
+See [`codex-gateway/README.md`](codex-gateway/README.md) for its HTTP contract,
+security boundary, persistence requirements, and container deployment notes.
+
 The clearly labeled example profile works without external services and is never persisted automatically. To switch on the live system:
 
 1. Create a Supabase project.

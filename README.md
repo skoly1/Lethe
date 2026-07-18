@@ -2,11 +2,16 @@
 
 **The right to outgrow your AI.**
 
-Lethe is a controlled experiment for personal AI memory. It extracts evidence-backed self-claims from conversation history, lets the user approve them, and shows how a recommendation changes when selected memories sit out one branch:
+Lethe is a conversation-first personal AI with an unusual safety valve: it notices when a remembered belief changes its advice. Users ask ordinary questions in one calm chat, while memory, imports, recent decisions, and the counterfactual comparison stay progressively disclosed.
+
+Behind each answer, Lethe runs a controlled experiment:
 
 - **Mnemosyne** keeps the remembered profile.
 - **Lethe** releases selected memories for one isolated answer.
-- A **crossing receipt** explains what changed, how sensitive the answer was, and which memories mattered.
+- A compact **memory check** appears in the chat only when it is useful.
+- Expanding it reveals what changed, how sensitive the answer was, and which memories mattered.
+
+Users can also log one explicit memory directly in the composer or import a longer conversation and approve extracted claims before anything is saved.
 
 ## Stack
 
@@ -37,7 +42,7 @@ No service-role key is required. Every persisted table has user-scoped Row Level
 - `POST /api/extract` — turns imported conversation text into structured memories and evidence.
 - `POST /api/recommend` — produces a traceable recommendation from a memory profile.
 - `POST /api/compare` — runs isolated Mnemosyne/Lethe branches, compares them, and persists the receipt when signed in.
-- `GET /api/crossings` — returns the signed-in user's latest crossing receipts.
+- `GET /api/crossings` — returns reopenable saved decisions with both recommendations and their memory influences.
 - `GET|POST /api/memories` — loads or imports the signed-in user's memory river.
 - `PATCH /api/memories/:id` — contextualizes, rewrites, or releases a memory with an immutable event receipt.
 

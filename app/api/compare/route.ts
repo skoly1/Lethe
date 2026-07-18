@@ -194,7 +194,10 @@ export async function POST(request: Request) {
   }
 
   if (parsed.data.demo) {
-    const demo = makeDemoCrossing(parsed.data.releasedMemoryIds);
+    const demo = makeDemoCrossing(
+      parsed.data.releasedMemoryIds,
+      parsed.data.question,
+    );
     return NextResponse.json({ ...demo, persisted: false, crossingId: null });
   }
 

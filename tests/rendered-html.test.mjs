@@ -23,17 +23,18 @@ async function callApi(path, init) {
   );
 }
 
-test("server-renders the guided Lethe counterfactual", async () => {
+test("server-renders the conversation-first Lethe app", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Lethe — Test what your AI remembers<\/title>/i);
-  assert.match(html, /See when an old belief is steering today’s AI advice/i);
-  assert.match(html, /A controlled experiment for your remembered self/i);
-  assert.match(html, /Choose a belief to question/i);
-  assert.match(html, /Your comparison will appear here/i);
+  assert.match(html, /<title>Lethe — Advice that can question its memory<\/title>/i);
+  assert.match(html, /What are you trying to figure out/i);
+  assert.match(html, /Ask normally\. I’ll answer first/i);
+  assert.match(html, /Log something I learned/i);
+  assert.match(html, /Ask for advice/i);
+  assert.doesNotMatch(html, /THE PRODUCT IN THREE STEPS|How it works|Try the example/i);
   assert.doesNotMatch(html, /One three-year-old memory changed the answer/i);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
 });

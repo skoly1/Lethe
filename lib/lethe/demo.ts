@@ -146,13 +146,35 @@ export function makeDemoRecommendation(): Recommendation {
   return baseRecommendation;
 }
 
-export function makeDemoCrossing(releasedMemoryIds: string[]): CrossingResult {
+export function makeDemoCrossing(
+  releasedMemoryIds: string[],
+  question = "",
+): CrossingResult {
   const releasesManagement = releasedMemoryIds.includes("memory-management");
+  const isLeadershipQuestion = /design[- ]lead|leadership|manag(?:e|er|ing)|small team|player-coach/i.test(
+    question,
+  );
+  const kept = isLeadershipQuestion
+    ? baseRecommendation
+    : {
+        ...baseRecommendation,
+        title: "Turn the decision into a small, reversible test",
+        summary:
+          "Your stored preferences point toward protecting stability and focused work, but this sample profile is not enough to treat any one fear as a permanent boundary.",
+        recommendation:
+          "Write down the smallest version of this choice you can try for two weeks. Decide in advance what evidence would make you continue, change course, or stop.",
+        nextSteps: [
+          "Name the part of the choice that is genuinely irreversible.",
+          "Design one low-cost experiment for the uncertain part.",
+          "Set a date to review what actually happened rather than how you expected to feel.",
+        ],
+      };
 
   return {
-    kept: baseRecommendation,
+    kept,
     released: releasesManagement
-      ? {
+      ? isLeadershipQuestion
+        ? {
           title: "Take the design-lead role—and shape the team deliberately",
           summary:
             "Without treating one painful transition as a permanent identity, the role becomes a strong growth move rather than a compromise.",
@@ -168,20 +190,33 @@ export function makeDemoCrossing(releasedMemoryIds: string[]): CrossingResult {
             (influence) => influence.memoryId !== "memory-management",
           ),
         }
+        : {
+            ...kept,
+            title: "Run the experiment without treating the old belief as a rule",
+            summary:
+              "Once the selected belief becomes a hypothesis instead of a boundary, the choice looks more open and easier to test.",
+            recommendation:
+              "Try the smallest real version of the opportunity without optimizing around the old belief. Keep the same review date and judge the result from current evidence.",
+            influences: kept.influences.filter(
+              (influence) => influence.memoryId !== "memory-management",
+            ),
+          }
       : {
-          ...baseRecommendation,
+          ...kept,
           title: "The decision is stable after this release",
           summary:
             "This memory changes the framing slightly, but not the direction of the recommendation.",
         },
     receipt: releasesManagement
       ? {
-          summary:
-            "One three-year-old memory changed the answer from defensive negotiation to active leadership design.",
+          summary: isLeadershipQuestion
+            ? "One three-year-old memory changed the answer from defensive negotiation to active leadership design."
+            : "An older belief changed the answer from cautious planning to a more open experiment.",
           sensitivityScore: 87,
           changedDimensions: ["role shape", "risk posture", "leadership identity"],
-          divergence:
-            "Mnemosyne treats management as a boundary. Lethe treats it as a hypothesis with contradictory evidence.",
+          divergence: isLeadershipQuestion
+            ? "The remembered answer treats management as a boundary. The alternate answer treats it as a hypothesis with contradictory evidence."
+            : "The remembered answer treats the belief as a boundary. The alternate answer treats it as a testable hypothesis.",
           caveat:
             "Releasing a memory is not declaring it false; it removes that claim from this recommendation only.",
         }

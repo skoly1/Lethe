@@ -4,37 +4,38 @@ import type { User } from "@supabase/supabase-js";
 import {
   ArrowUp,
   Brain,
-  Bot,
+  Robot as Bot,
   BookOpen,
-  CalendarDays,
+  CalendarBlank as CalendarDays,
   Check,
-  ChevronDown,
-  ChevronRight,
-  Clock3,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+  Clock as Clock3,
   Compass,
   Copy,
-  ExternalLink,
+  ArrowSquareOut as ExternalLink,
   Feather,
-  FileUp,
-  History,
+  FileArrowUp as FileUp,
+  ClockCounterClockwise as History,
   Info,
   Lightbulb,
-  LogOut,
-  Menu,
-  MessageSquarePlus,
+  SignOut as LogOut,
+  ChatCenteredDots as MessageSquarePlus,
   Paperclip,
   Plus,
-  RefreshCw,
-  RotateCcw,
+  ArrowClockwise as RefreshCw,
+  ArrowCounterClockwise as RotateCcw,
   ShieldCheck,
-  Sparkles,
-  Trash2,
-  UserRound,
+  Sparkle as Sparkles,
+  Trash as Trash2,
+  UserCircle as UserRound,
   Waves,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountDialog, AuthGate, PasswordResetDialog } from "@/components/auth-ui";
+import { LetheMark } from "@/components/lethe-mark";
 import { demoMemories } from "@/lib/lethe/demo";
 import type {
   BrainContextReceipt,
@@ -170,6 +171,30 @@ function formatRelativeDate(value: string) {
   return new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(date);
 }
 
+function formatPatternKind(value: LetheMemory["kind"]) {
+  const labels: Record<LetheMemory["kind"], string> = {
+    preference: "Preference",
+    aversion: "Something you avoid",
+    identity: "Sense of self",
+    constraint: "Perceived constraint",
+    habit: "Habit",
+    goal: "Goal",
+    relationship: "Relationship",
+    context: "Life context",
+  };
+  return labels[value];
+}
+
+function formatPatternTiming(value: LetheMemory["temporalScope"]) {
+  const labels: Record<LetheMemory["temporalScope"], string> = {
+    enduring: "Long-term",
+    seasonal: "For this season",
+    situational: "Situation-specific",
+    unknown: "Timing not set",
+  };
+  return labels[value];
+}
+
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -261,7 +286,7 @@ function closeOnEscape(onClose: () => void) {
 }
 
 function AssistantMark() {
-  return <span className="assistant-mark" aria-hidden="true"><Waves size={16} /></span>;
+  return <LetheMark className="assistant-mark" />;
 }
 
 function CrossingMessage({
@@ -439,7 +464,7 @@ function AdviceCard({
                       {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
                       <strong>{item.kind === "journal" ? "Journal moment" : item.kind === "pattern" ? "Approved pattern" : "Past Lethe advice"}</strong>
                     </span>
-                    <small>{item.kind === "prior_advice" ? "continuity only" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
+                    <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
                   </div>
                   <p>{item.excerpt}</p>
                   {item.explanation && (
@@ -525,7 +550,7 @@ function JournalEntryCard({
                         {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
                         <strong>{item.kind === "journal" ? "Earlier journal moment" : item.kind === "pattern" ? "Approved pattern" : "Past Lethe advice"}</strong>
                       </span>
-                      <small>{item.kind === "prior_advice" ? "continuity only" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
+                      <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
                     </div>
                     <p>{item.excerpt}</p>
                   </article>
@@ -586,7 +611,7 @@ function HistoryDrawer({
     <div className="drawer-layer" role="presentation" onMouseDown={onClose}>
       <aside className="drawer drawer--history" aria-label="Past advice" onMouseDown={(event) => event.stopPropagation()}>
         <div className="drawer__header">
-          <div><span>When you need it</span><h2>Past advice</h2></div>
+          <div><span>Saved reflections</span><h2>Past advice</h2></div>
           <button aria-label="Close past advice" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
         <button className="new-chat-button" onClick={onNewChat} type="button"><MessageSquarePlus size={18} /> Ask something new</button>
@@ -594,20 +619,20 @@ function HistoryDrawer({
           {advice.map((item) => (
             <button key={item.id} onClick={() => onSelectAdvice(item)} type="button">
               <span>{item.question}</span>
-              <small>{formatRelativeDate(item.createdAt)} · Lethe’s perspective</small>
+              <small>{formatRelativeDate(item.createdAt)} / Lethe’s perspective</small>
             </button>
           ))}
           {history.map((item) => (
             <button disabled={!item.kept || !item.released} key={item.id} onClick={() => onSelect(item)} type="button">
               <span>{item.question}</span>
-              <small>{formatRelativeDate(item.createdAt)} · perspective check</small>
+              <small>{formatRelativeDate(item.createdAt)} / perspective check</small>
             </button>
           ))}
           {!advice.length && !history.length && (
             <div className="drawer-empty"><Clock3 size={22} /><p>Your saved advice will appear here, separate from your journal.</p></div>
           )}
         </div>
-        <p className="drawer-footnote"><History size={15} /> Past advice provides continuity, but never becomes a fact about you.</p>
+        <p className="drawer-footnote"><History size={15} /> Past reflections help Lethe follow the thread, but they never become facts about you.</p>
       </aside>
     </div>
   );
@@ -659,39 +684,40 @@ function BrainDrawer({
     <div className="drawer-layer" role="presentation" onMouseDown={onClose}>
       <aside className="drawer drawer--memory" aria-label="Lethe brain" onMouseDown={(event) => event.stopPropagation()}>
         <div className="drawer__header">
-          <div><span>Your context, with provenance</span><h2>Your Lethe brain</h2></div>
+          <div><span>What Lethe can recall</span><h2>Your memory river</h2></div>
           <button aria-label="Close brain" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
-        <p className="drawer-intro">Your whole journal is available to search. For each question, Lethe recalls only a small set of relevant moments—not your whole diary.</p>
+        <p className="drawer-intro">Lethe can search your journal, then carry only a few relevant moments into a reflection.</p>
 
         <button aria-checked={brainEnabled} className="brain-recall-toggle" onClick={onToggleBrain} role="switch" type="button">
           <span className="brain-recall-toggle__icon"><Brain size={17} /></span>
-          <span><strong>Recall for Ask + reflections</strong><small>{brainEnabled ? "On for this session" : "Off for this session"}</small></span>
+          <span><strong>Recall relevant moments</strong><small>{brainEnabled ? "On for this session" : "Off for this session"}</small></span>
           <span aria-hidden="true" className="brain-recall-toggle__switch"><span /></span>
         </button>
 
-        <div className="brain-counts" aria-label="Brain contents">
-          <div><Feather size={16} /><span><strong>{journalCount}</strong><small>journal {journalCount === 1 ? "moment" : "moments"}</small></span></div>
-          <div><Waves size={16} /><span><strong>{activePatternCount}</strong><small>approved {activePatternCount === 1 ? "pattern" : "patterns"}</small></span></div>
-          <div><History size={16} /><span><strong>{adviceCount}</strong><small>past {adviceCount === 1 ? "answer" : "answers"}</small></span></div>
-        </div>
+        <p className="brain-count-summary" aria-label="Memory contents">
+          <span><strong>{journalCount}</strong> journal {journalCount === 1 ? "moment" : "moments"}</span>
+          <span><strong>{activePatternCount}</strong> chosen {activePatternCount === 1 ? "pattern" : "patterns"}</span>
+          <span><strong>{adviceCount}</strong> past {adviceCount === 1 ? "reflection" : "reflections"}</span>
+        </p>
 
-        <div className="brain-layers">
-          <div><Feather size={14} /><span><strong>Journal moments</strong><small>Your original words · raw experience</small></span></div>
-          <div><Waves size={14} /><span><strong>Approved patterns</strong><small>Working lessons chosen by you</small></span></div>
-          <div><History size={14} /><span><strong>Past Lethe advice</strong><small>Used for continuity only, never as a fact</small></span></div>
-        </div>
+        <details className="brain-layers">
+          <summary>What Lethe carries forward <ChevronDown size={15} /></summary>
+          <div><Feather size={14} /><span><strong>Journal moments</strong><small>Your original words and experiences</small></span></div>
+          <div><Waves size={14} /><span><strong>Chosen patterns</strong><small>Working lessons you approved</small></span></div>
+          <div><History size={14} /><span><strong>Past reflections</strong><small>Used for continuity, never as a fact</small></span></div>
+        </details>
 
         <div className="brain-pattern-heading">
-          <span>Approved patterns</span>
+          <span>Chosen patterns</span>
           <small>Choose one only for a perspective check.</small>
         </div>
         <div className="memory-drawer-actions">
           <button onClick={onLog} type="button"><Plus size={17} /> Add to today</button>
-          <button onClick={onImport} type="button"><FileUp size={17} /> Import context</button>
+          <button onClick={onImport} type="button"><FileUp size={17} /> Import an old note</button>
         </div>
         <div className="memory-drawer-list">
-          {!memories.length && <div className="drawer-empty"><Waves size={22} /><p>No approved patterns yet. Reflections from your journal will suggest one only when it may matter beyond today.</p></div>}
+          {!memories.length && <div className="drawer-empty"><Waves size={22} /><p>No chosen patterns yet. Lethe will suggest one only when a reflection may matter beyond today.</p></div>}
           {memories.map((memory) => {
             const selected = memory.id === selectedId;
             const released = memory.status === "released";
@@ -703,13 +729,13 @@ function BrainDrawer({
                   <span className="memory-radio"><span /></span>
                   <span>
                     <strong>{memory.claim}</strong>
-                    <small>{memory.kind} · {memory.temporalScope}{released ? " · set down" : rewritten ? " · superseded" : ""}</small>
+                    <small>{formatPatternKind(memory.kind)} / {formatPatternTiming(memory.temporalScope)}{released ? " / set down" : rewritten ? " / superseded" : ""}</small>
                   </span>
                 </button>
                 {selected && (
                   <div className="memory-drawer-detail">
                     <p>{memory.context || memory.detail}</p>
-                    {memory.evidence[0] && <blockquote>“{memory.evidence[0].excerpt}”<cite>{memory.evidence[0].sourceTitle} · {formatDate(memory.evidence[0].observedAt)}</cite></blockquote>}
+                    {memory.evidence[0] && <blockquote>“{memory.evidence[0].excerpt}”<cite>{memory.evidence[0].sourceTitle} / {formatDate(memory.evidence[0].observedAt)}</cite></blockquote>}
                     {profileMode === "live" && (
                       <button disabled={saving} onClick={() => onChangeStatus(memory, "released")} type="button"><Trash2 size={15} /> Set this pattern down</button>
                     )}
@@ -862,7 +888,7 @@ function AiConnectionDialog({
             <span className="ai-account-state__icon"><ShieldCheck size={22} /></span>
             <div>
               <strong>ChatGPT connected</strong>
-              <p>{planLabel}{connection.email ? ` · ${connection.email}` : ""}</p>
+              <p>{planLabel}{connection.email ? ` / ${connection.email}` : ""}</p>
             </div>
           </div>
         ) : deviceLogin ? (
@@ -1512,13 +1538,13 @@ export function LetheApp({ services }: { services: Services }) {
         body: JSON.stringify({ source: { title: importDraft.title, sourceType: "conversation", sourceDate: null }, memories: approved.map(serialiseMemory) }),
       });
       const data = await response.json();
-      if (!response.ok || !data.saved) throw new Error(data.error || "Approved patterns could not be saved");
+      if (!response.ok || !data.saved) throw new Error(data.error || "Chosen patterns could not be saved");
       await refreshProfile();
       setImportDraft(null);
       setImportOpen(false);
       notify(`${approved.length} ${approved.length === 1 ? "pattern" : "patterns"} added`);
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Approved patterns could not be saved");
+      notify(error instanceof Error ? error.message : "Chosen patterns could not be saved");
     } finally {
       setImporting(false);
     }
@@ -1645,7 +1671,7 @@ export function LetheApp({ services }: { services: Services }) {
   const profileError = authStatus === "signed_in" && profileMode === "error";
 
   if (authStatus === "checking") {
-    return <main className="auth-shell auth-shell--loading"><div className="auth-loading"><span><Waves size={22} /></span><RefreshCw className="spin" size={18} /><p>Opening your private Lethe journal…</p></div></main>;
+    return <main className="auth-shell auth-shell--loading"><div className="auth-loading"><LetheMark /><RefreshCw className="spin" size={18} /><p>Opening your private Lethe journal…</p></div></main>;
   }
 
   if (!user && !previewMode) return <AuthGate configured={authStatus !== "unconfigured"} onPreview={enterPreview} />;
@@ -1654,11 +1680,11 @@ export function LetheApp({ services }: { services: Services }) {
     <div className="journal-app">
       <header className="journal-header">
         <div className="journal-header__left">
-          <button aria-label="Open past advice" className="icon-button" onClick={() => setHistoryOpen(true)} type="button"><Menu size={21} /></button>
-          <button className="journal-brand" onClick={openJournal} type="button"><AssistantMark /><span><strong>Lethe</strong><small>A private journal for noticing what shapes you</small></span></button>
+          <button aria-label="Open past advice" className="icon-button" onClick={() => setHistoryOpen(true)} type="button"><History size={20} /></button>
+          <button className="journal-brand" onClick={openJournal} type="button"><AssistantMark /><span><strong>Lethe</strong><small>ΛΗΘΗ</small></span></button>
         </div>
         <div className="journal-header__right">
-          <button aria-label={`Open Lethe brain with ${brainJournalCount} journal moments and ${brainPatternCount} approved patterns`} className="patterns-button" onClick={() => setMemoryOpen(true)} type="button"><Brain size={16} /><span>Brain</span><small>{brainJournalCount + brainPatternCount}</small></button>
+          <button aria-label={`Open Lethe brain with ${brainJournalCount} journal moments and ${brainPatternCount} chosen patterns`} className="patterns-button" onClick={() => setMemoryOpen(true)} type="button"><Waves size={17} /><span>Brain</span></button>
           <button aria-label={user ? "Open your account" : "Sign in"} className="account-button" onClick={() => user ? setAccountOpen(true) : setPreviewMode(false)} type="button">{user ? accountInitial : <UserRound size={17} />}</button>
         </div>
       </header>
@@ -1667,85 +1693,16 @@ export function LetheApp({ services }: { services: Services }) {
         <div className="journal-scroll">
           <div className="journal-page">
             <section className="journal-welcome">
-              <p><CalendarDays size={15} /> {dateLabel}</p>
-              <h1>{profileError ? "Your journal didn’t load." : `What stayed with you today${user ? `, ${firstName}` : ""}?`}</h1>
-              <span>{profileError ? "Your account is safe. Try loading your private entries again." : "Write the moment as it happened. You do not need to turn it into a lesson yet."}</span>
-              {profileError && <button className="text-action" onClick={() => void refreshProfile()} type="button"><RefreshCw size={15} /> Try loading again</button>}
+              <div className="journal-welcome__copy">
+                <p><CalendarDays size={15} /> {dateLabel}</p>
+                <h1>{profileError ? "Your journal didn’t load." : `What is moving through you today${user ? `, ${firstName}` : ""}?`}</h1>
+                <span>{profileError ? "Your account is safe. Try loading your private entries again." : "Set down the moment as it happened. Keep what matters."}</span>
+                {profileError && <button className="text-action" onClick={() => void refreshProfile()} type="button"><RefreshCw size={15} /> Try loading again</button>}
+              </div>
+              <figure className="journal-welcome__art" aria-hidden="true">
+                <Image alt="" fill priority sizes="(max-width: 720px) 100vw, 560px" src="/lethe-river.jpg" unoptimized />
+              </figure>
             </section>
-
-            <section className="journal-capture" aria-label={composerMode === "journal" ? "Add to today" : "Ask Lethe"}>
-              <div className="capture-tabs" role="tablist" aria-label="Choose what to do">
-                <button aria-selected={composerMode === "journal"} onClick={() => switchMode("journal")} role="tab" type="button"><Feather size={16} /> Add to today</button>
-                <button aria-selected={composerMode === "ask"} onClick={() => switchMode("ask")} role="tab" type="button"><Compass size={16} /> Ask Lethe</button>
-              </div>
-
-              <div className="capture-heading">
-                <strong>{composerMode === "journal" ? "What happened?" : "What would you like perspective on?"}</strong>
-                <span>{composerMode === "journal" ? "A few honest lines are enough." : "You’ll get a clear suggestion grounded in the parts of your life that matter here."}</span>
-              </div>
-
-              {composerMode === "ask" && (
-                <div className={`brain-search-note ${brainEnabled ? "brain-search-note--on" : "brain-search-note--off"}`}>
-                  <span className="brain-search-note__icon"><Brain size={16} /></span>
-                  <span>
-                    <strong>{brainEnabled ? "Brain on" : "Brain off"}</strong>
-                    <small>{brainEnabled
-                      ? "Your whole journal is searchable. Only a few relevant moments will be recalled for this question."
-                      : contextEntry ? "Lethe will use only the journal moment you pinned." : "Lethe will answer without searching your journal."}</small>
-                  </span>
-                  <button aria-pressed={brainEnabled} onClick={() => setBrainEnabled((enabled) => !enabled)} type="button">{brainEnabled ? "Turn off" : "Turn on"}</button>
-                </div>
-              )}
-
-              {composerMode === "ask" && contextEntry && (
-                <div className="journal-context-chip"><Feather size={14} /><span>Pinned: your entry from {formatRelativeDate(contextEntry.createdAt)}</span><button aria-label="Remove pinned journal moment" onClick={() => setContextEntryId(null)} type="button"><X size={15} /></button></div>
-              )}
-
-              <textarea
-                aria-label={composerMode === "journal" ? "What happened today" : "Question for Lethe"}
-                disabled={sending || profileMode === "connecting"}
-                maxLength={composerMode === "journal" ? 10_000 : 1_000}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  event.target.style.height = "auto";
-                  event.target.style.height = `${Math.min(event.target.scrollHeight, 220)}px`;
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    submitComposer();
-                  }
-                }}
-                placeholder={composerMode === "journal" ? "Write the moment as it happened…" : "What are you deciding, avoiding, or trying to understand?"}
-                ref={composerRef}
-                rows={3}
-                value={draft}
-              />
-
-              <div className="capture-footer">
-                <div>
-                  {composerMode === "journal" ? (
-                    <button className="capture-secondary" onClick={openImport} type="button"><FileUp size={15} /> Import an old note</button>
-                  ) : (
-                    <button className="capture-secondary" onClick={() => setMemoryOpen(true)} type="button"><Brain size={15} /> Brain {brainEnabled ? "on" : "off"}</button>
-                  )}
-                </div>
-                <button className="capture-submit" disabled={!draft.trim() || sending || profileMode === "connecting"} onClick={submitComposer} type="button">
-                  {sending ? <RefreshCw className="spin" size={17} /> : composerMode === "journal" ? <Feather size={17} /> : <ArrowUp size={17} />}
-                  {!user ? "Sign in to continue" : composerMode === "journal" ? aiReady ? "Save & reflect" : "Save entry" : "Get perspective"}
-                </button>
-              </div>
-              <p className="capture-privacy"><ShieldCheck size={14} /> {composerMode === "journal"
-                ? brainEnabled
-                  ? "Your entry stays private. Reflection may recall relevant moments; nothing becomes a pattern unless you approve it."
-                  : "Your entry stays private. Reflection will use this entry only."
-                : brainEnabled
-                  ? "Lethe searches your private journal, then sends only the relevant recalled moments with this question."
-                  : "Automatic journal recall is off for this question."}</p>
-            </section>
-
-            {previewMode && <div className="preview-banner"><BookOpen size={16} /><span>This is a sample journal. Sign in when you’re ready to make it yours.</span><button onClick={() => setPreviewMode(false)} type="button">Sign in</button></div>}
-            {authStatus === "signed_in" && composerMode === "ask" && !aiReady && <div className="connection-banner"><Bot size={17} /><span>Connect ChatGPT to get a private reflection. Journal entries can still be saved without AI.</span><button onClick={() => setAiOpen(true)} type="button">Connect</button></div>}
 
             {composerMode === "journal" ? (
               <section className="journal-timeline" aria-label="Journal entries">
@@ -1759,14 +1716,14 @@ export function LetheApp({ services }: { services: Services }) {
                     </div>
                   </section>
                 )) : !profileError ? (
-                  <div className="journal-empty-state"><span><Feather size={21} /></span><h2>Your day is still unwritten.</h2><p>Start with one moment you keep replaying, however small.</p></div>
+                  <div className="journal-empty-state"><LetheMark /><h2>The river is quiet.</h2><p>Begin with one moment you keep replaying, however small.</p></div>
                 ) : null}
               </section>
             ) : (
               <section className="advice-workspace" aria-label="Lethe advice">
                 {!adviceEntries.length ? (
                   <div className="ask-starters">
-                    <div><Compass size={19} /><span><strong>A good question is specific.</strong><small>Lethe can help with a decision, a recurring reaction, or one next step.</small></span></div>
+                    <div><Compass size={19} /><span><strong>Ask about one real thing.</strong><small>A decision, a recurring reaction, or the next small step.</small></span></div>
                     <div className="ask-starter-list">
                       {starterPrompts.map((prompt) => <button disabled={sending} key={prompt} onClick={() => void askLethe(prompt)} type="button">{prompt}<ChevronRight size={15} /></button>)}
                     </div>
@@ -1783,6 +1740,79 @@ export function LetheApp({ services }: { services: Services }) {
                 )}
               </section>
             )}
+          </div>
+        </div>
+
+        <div className="ritual-dock">
+          <div className="ritual-dock__inner">
+            {previewMode && <div className="preview-banner"><BookOpen size={16} /><span>This is a sample journal. Sign in when you’re ready to make it yours.</span><button onClick={() => setPreviewMode(false)} type="button">Sign in</button></div>}
+            {authStatus === "signed_in" && composerMode === "ask" && !aiReady && <div className="connection-banner"><Bot size={17} /><span>Connect ChatGPT to get a private reflection. Journal entries can still be saved without AI.</span><button onClick={() => setAiOpen(true)} type="button">Connect</button></div>}
+
+            <section className={`journal-capture journal-capture--${composerMode}`} aria-label={composerMode === "journal" ? "Add to today" : "Ask Lethe"}>
+              <div className="capture-tabs" role="tablist" aria-label="Choose what to do">
+                <button aria-selected={composerMode === "journal"} onClick={() => switchMode("journal")} role="tab" type="button"><Feather size={16} weight="duotone" /> Journal</button>
+                <button aria-selected={composerMode === "ask"} onClick={() => switchMode("ask")} role="tab" type="button"><Compass size={16} weight="duotone" /> Ask Lethe</button>
+              </div>
+
+              <div className={`capture-body capture-body--${composerMode}`} key={composerMode}>
+                {composerMode === "ask" && (
+                  <div className={`brain-search-note ${brainEnabled ? "brain-search-note--on" : "brain-search-note--off"}`}>
+                    <span className="brain-search-note__icon"><Waves size={16} /></span>
+                    <span>
+                      <strong>{brainEnabled ? "Recall is on" : "Recall is off"}</strong>
+                      <small>{brainEnabled
+                        ? "Lethe will carry only a few relevant moments into this answer."
+                        : contextEntry ? "Only your pinned journal moment will be used." : "Your journal will not be searched."}</small>
+                    </span>
+                    <button aria-pressed={brainEnabled} onClick={() => setBrainEnabled((enabled) => !enabled)} type="button">{brainEnabled ? "Turn off" : "Turn on"}</button>
+                  </div>
+                )}
+
+                {composerMode === "ask" && contextEntry && (
+                  <div className="journal-context-chip"><Feather size={14} /><span>Pinned: your entry from {formatRelativeDate(contextEntry.createdAt)}</span><button aria-label="Remove pinned journal moment" onClick={() => setContextEntryId(null)} type="button"><X size={15} /></button></div>
+                )}
+
+                <textarea
+                  aria-label={composerMode === "journal" ? "What happened today" : "Question for Lethe"}
+                  disabled={sending || profileMode === "connecting"}
+                  maxLength={composerMode === "journal" ? 10_000 : 1_000}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    event.target.style.height = "auto";
+                    event.target.style.height = `${Math.min(event.target.scrollHeight, 180)}px`;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      submitComposer();
+                    }
+                  }}
+                  placeholder={composerMode === "journal" ? "Leave a moment here…" : "What are you trying to understand?"}
+                  ref={composerRef}
+                  rows={2}
+                  value={draft}
+                />
+              </div>
+
+              <div className="capture-footer">
+                <div>
+                  {composerMode === "journal" ? (
+                    <button className="capture-secondary" onClick={openImport} type="button"><FileUp size={16} /> Import</button>
+                  ) : (
+                    <button className="capture-secondary" onClick={() => setMemoryOpen(true)} type="button"><Waves size={16} /> Memory</button>
+                  )}
+                </div>
+                <button aria-label={composerMode === "journal" ? "Save journal entry" : "Ask Lethe"} className="capture-submit" disabled={!draft.trim() || sending || profileMode === "connecting"} onClick={submitComposer} type="button">
+                  {sending ? <RefreshCw className="spin" size={18} /> : composerMode === "journal" ? <Feather size={18} weight="duotone" /> : <ArrowUp size={18} />}
+                  <span>{!user ? "Sign in" : composerMode === "journal" ? aiReady ? "Save & reflect" : "Save" : "Ask"}</span>
+                </button>
+              </div>
+              <p className="capture-privacy"><ShieldCheck size={14} /> {composerMode === "journal"
+                ? "Private by default. You choose what Lethe carries forward."
+                : brainEnabled
+                  ? "Only the recalled moments shown in the answer leave your journal with this question."
+                  : "Your journal will not be searched for this question."}</p>
+            </section>
           </div>
         </div>
       </main>

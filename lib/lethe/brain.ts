@@ -152,7 +152,7 @@ function rankPatterns(
         .join(" | ");
       const text = [row.claim, row.detail, row.context, evidence ? `Evidence: ${evidence}` : null]
         .filter(Boolean)
-        .join(" — ");
+        .join(" - ");
       const authorityBoost = row.kind === "goal" || row.kind === "constraint" ? 0.12 : 0;
       const freshnessAnchor = row.last_confirmed_at ?? row.first_seen_at ?? row.created_at;
       const ageDays = Math.max(0, (Date.now() - new Date(freshnessAnchor).getTime()) / 86_400_000);

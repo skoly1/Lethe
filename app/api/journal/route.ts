@@ -99,7 +99,7 @@ export async function POST(request: Request) {
   if (!auth.ok) return authFailure(auth);
 
   const sourceDate = parsed.data.sourceDate ?? new Date().toISOString().slice(0, 10);
-  const title = parsed.data.title ?? `Journal · ${sourceDate}`;
+  const title = parsed.data.title ?? `Journal / ${sourceDate}`;
   const { data, error } = await auth.supabase
     .from("sources")
     .insert({

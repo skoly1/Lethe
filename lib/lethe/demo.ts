@@ -175,7 +175,7 @@ export function makeDemoCrossing(
     released: releasesManagement
       ? isLeadershipQuestion
         ? {
-          title: "Take the design-lead role—and shape the team deliberately",
+          title: "Take the design-lead role and shape the team deliberately",
           summary:
             "Without treating one painful transition as a permanent identity, the role becomes a strong growth move rather than a compromise.",
           recommendation:

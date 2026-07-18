@@ -3,21 +3,21 @@
 import type { User } from "@supabase/supabase-js";
 import {
   ArrowLeft,
-  Bot,
+  Robot as Bot,
   Check,
   Eye,
-  EyeOff,
+  EyeSlash as EyeOff,
   Info,
-  LogIn,
-  LogOut,
-  RefreshCw,
-  Save,
+  SignIn as LogIn,
+  SignOut as LogOut,
+  ArrowClockwise as RefreshCw,
+  FloppyDisk as Save,
   ShieldCheck,
-  UserRound,
-  Waves,
+  UserCircle as UserRound,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { LetheMark } from "@/components/lethe-mark";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type AuthMode = "signin" | "signup" | "forgot";
@@ -130,11 +130,11 @@ export function AuthGate({
   return (
     <main className="auth-shell">
       <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-brand"><span><Waves size={21} /></span><strong>Lethe</strong></div>
+        <div className="auth-brand"><LetheMark /><strong>Lethe</strong><small>ΛΗΘΗ</small></div>
         <div className="auth-copy">
-          <span>A private journal for becoming</span>
-          <h1 id="auth-title">Notice what your days are teaching you.</h1>
-          <p>Write what happened. Lethe helps you reflect, choose one small next step, and keep only the patterns you want to carry forward.</p>
+          <span>Your private river of memory</span>
+          <h1 id="auth-title">Enter Lethe.</h1>
+          <p>Leave the day here. Keep what matters.</p>
         </div>
 
         {!configured ? (
@@ -181,8 +181,8 @@ export function AuthGate({
         )}
 
         <div className="auth-divider"><span>or</span></div>
-        <button className="preview-button" onClick={onPreview} type="button">Preview a sample journal</button>
-        <p className="auth-privacy"><ShieldCheck size={14} /> Your journal, patterns, advice, and ChatGPT connection stay separate from every other user.</p>
+        <button className="preview-button" onClick={onPreview} type="button">Open a sample journal</button>
+        <p className="auth-privacy"><ShieldCheck size={14} /> Your journal and connections stay private to this account.</p>
       </section>
     </main>
   );
@@ -259,7 +259,7 @@ export function AccountDialog({
           try { await onSaveName(name.trim()); } catch (caught) { setError(caught instanceof Error ? caught.message : "Name could not be saved."); } finally { setSaving(false); }
         }} type="button">{saving ? <RefreshCw className="spin" size={16} /> : <Save size={16} />} Save name</button>
 
-        <div className="account-stats"><div><strong>{memoryCount}</strong><span>approved patterns</span></div><div><strong>{aiConnected ? "Connected" : "Not connected"}</strong><span>{aiLabel}</span></div></div>
+        <div className="account-stats"><div><span>Chosen patterns</span><strong>{memoryCount}</strong></div><div><span>AI connection</span><strong>{aiConnected ? "Connected" : "Not connected"}</strong><small>{aiLabel}</small></div></div>
 
         <button className="account-connection" onClick={onOpenAi} type="button"><span><Bot size={19} /></span><div><strong>ChatGPT connection</strong><small>{aiConnected ? "This connection belongs only to this Lethe account." : "Connect an eligible subscription on this device."}</small></div><span>Manage</span></button>
 

@@ -101,7 +101,7 @@ export async function POST(
 
 Separate what happened from what it might mean. Be concise, tentative, compassionate, and concrete. Never diagnose, infer a sensitive trait, or turn one difficult moment into a permanent identity. Name a grounded tension visible in the current entry; you may gently note recurrence or contrast only when background context clearly supports it. The lesson must remain revisable. Suggest one small reversible next step.
 
-Include a memoryCandidate only when the current entry itself explicitly supports a lesson likely to matter beyond today; otherwise return null. A candidate is only a proposal for the user to approve. Every evidence excerpt must be an exact fragment from currentEntry.content—never from background context—and situational claims must remain situational. Dates must be ISO-8601 when known, otherwise null.`,
+Include a memoryCandidate only when the current entry itself explicitly supports a lesson likely to matter beyond today; otherwise return null. A candidate is only a proposal for the user to approve. Every evidence excerpt must be an exact fragment from currentEntry.content, never from background context, and situational claims must remain situational. Dates must be ISO-8601 when known, otherwise null.`,
       input: JSON.stringify({
         currentEntry: {
           title: sourceRow.title,

@@ -29,7 +29,7 @@ test("server-renders the private account bootstrap", async () => {
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Lethe — A private journal for becoming<\/title>/i);
+  assert.match(html, /<title>Lethe - A private journal for becoming<\/title>/i);
   assert.match(html, /Opening your private Lethe journal/i);
   assert.doesNotMatch(html, /THE PRODUCT IN THREE STEPS|How it works|Try the example/i);
   assert.doesNotMatch(html, /One three-year-old memory changed the answer/i);

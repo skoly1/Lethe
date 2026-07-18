@@ -1,17 +1,14 @@
 import { NextResponse } from "next/server";
 import { zodTextFormat } from "openai/helpers/zod";
 import { makeDemoRecommendation } from "@/lib/lethe/demo";
-import { CompareRequestSchema, RecommendationSchema } from "@/lib/lethe/schemas";
+import { RecommendationSchema, RecommendRequestSchema } from "@/lib/lethe/schemas";
 import type { LetheMemory } from "@/lib/lethe/types";
 import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const parsed = CompareRequestSchema.safeParse({
-    ...(await request.json()),
-    releasedMemoryIds: [],
-  });
+  const parsed = RecommendRequestSchema.safeParse(await request.json());
   if (!parsed.success) {
     return NextResponse.json({ error: "Question or memory profile is invalid." }, { status: 400 });
   }

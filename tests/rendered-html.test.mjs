@@ -12,16 +12,63 @@ async function render() {
   );
 }
 
-test("server-renders the Lethe identity debugger", async () => {
+async function callApi(path, init) {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-${Math.random()}`);
+  const { default: worker } = await import(workerUrl.href);
+  return worker.fetch(
+    new Request(`http://localhost${path}`, init),
+    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
+    { waitUntil() {}, passThroughOnException() {} },
+  );
+}
+
+test("server-renders the guided Lethe counterfactual", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Lethe — Outgrow your AI<\/title>/i);
-  assert.match(html, /The memory river/i);
-  assert.match(html, /Which version of you is answering\?/i);
-  assert.match(html, /MNEMOSYNE/i);
-  assert.match(html, /LETHE/i);
+  assert.match(html, /<title>Lethe — Test what your AI remembers<\/title>/i);
+  assert.match(html, /See when an old belief is steering today’s AI advice/i);
+  assert.match(html, /A controlled experiment for your remembered self/i);
+  assert.match(html, /Choose a belief to question/i);
+  assert.match(html, /Your comparison will appear here/i);
+  assert.doesNotMatch(html, /One three-year-old memory changed the answer/i);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
+});
+
+test("keeps sample comparisons explicit and unsaved", async () => {
+  const response = await callApi("/api/compare", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      demo: true,
+      question: "Should I accept a role that includes managing a small team?",
+      memories: [
+        {
+          id: "memory-management",
+          claim: "I do not want to manage people.",
+          detail: "An example belief.",
+          kind: "aversion",
+          status: "active",
+          temporalScope: "situational",
+          confidence: 0.91,
+          firstSeenAt: "2023-02-14",
+          lastConfirmedAt: "2023-09-03",
+          reviewAt: "2026-07-18",
+          context: null,
+          evidence: [],
+        },
+      ],
+      releasedMemoryIds: ["memory-management"],
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.mode, "demo");
+  assert.equal(body.persisted, false);
+  assert.equal(body.crossingId, null);
+  assert.equal(body.receipt.sensitivityScore, 87);
 });

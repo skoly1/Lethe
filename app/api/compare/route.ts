@@ -4,38 +4,114 @@ import { makeDemoCrossing } from "@/lib/lethe/demo";
 import {
   CompareRequestSchema,
   CrossingReceiptSchema,
+  LetheMemorySchema,
   RecommendationSchema,
 } from "@/lib/lethe/schemas";
 import type { LetheMemory, Recommendation } from "@/lib/lethe/types";
 import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+type CrossingPayload = {
+  kept: Recommendation;
+  released: Recommendation;
+  receipt: {
+    summary: string;
+    sensitivityScore: number;
+    changedDimensions: string[];
+    divergence: string;
+    caveat: string;
+  };
+};
+
+type PersistenceResult =
+  | { persisted: true; crossingId: string }
+  | { persisted: false; crossingId: null };
+
+type AuthoritativeMemoryRow = {
+  id: string;
+  claim: string;
+  detail: string;
+  kind: string;
+  status: string;
+  temporal_scope: string;
+  confidence: number;
+  first_seen_at: string | null;
+  last_confirmed_at: string | null;
+  review_at: string | null;
+  context: string | null;
+  memory_evidence: Array<{
+    id: string;
+    excerpt: string;
+    observed_at: string | null;
+    relationship: string;
+    sources: { title: string } | null;
+  }>;
+};
+
+function normaliseAuthoritativeMemories(
+  rows: AuthoritativeMemoryRow[],
+  requestedIds: string[],
+): LetheMemory[] {
+  const memoriesById = new Map(
+    rows.map((row) => {
+      const memory = LetheMemorySchema.parse({
+        id: row.id,
+        claim: row.claim,
+        detail: row.detail,
+        kind: row.kind,
+        status: row.status,
+        temporalScope: row.temporal_scope,
+        confidence: Number(row.confidence),
+        firstSeenAt: row.first_seen_at,
+        lastConfirmedAt: row.last_confirmed_at,
+        reviewAt: row.review_at,
+        context: row.context,
+        evidence: row.memory_evidence.map((evidence) => ({
+          id: evidence.id,
+          excerpt: evidence.excerpt,
+          observedAt: evidence.observed_at,
+          relationship: evidence.relationship,
+          sourceTitle: evidence.sources?.title ?? "Imported source",
+        })),
+      });
+      return [memory.id, memory] as const;
+    }),
+  );
+
+  return requestedIds.map((id) => memoriesById.get(id) as LetheMemory);
+}
 
 async function persistCrossing(
   question: string,
-  result: { kept: Recommendation; released: Recommendation; receipt: Record<string, unknown> },
+  result: CrossingPayload,
   releasedMemoryIds: string[],
-) {
+): Promise<PersistenceResult> {
   try {
     const supabase = await getSupabaseServerClient();
-    if (!supabase) return;
-    const { data: auth } = await supabase.auth.getUser();
-    if (!auth.user) return;
+    if (!supabase) return { persisted: false, crossingId: null };
 
-    const { error } = await supabase.rpc("record_crossing", {
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    if (authError || !auth.user) return { persisted: false, crossingId: null };
+
+    const { data: crossingId, error } = await supabase.rpc("record_crossing", {
       p_question: question,
       p_kept: result.kept as unknown as Json,
       p_released: result.released as unknown as Json,
-      p_receipt: result.receipt as Json,
-      p_released_memory_ids: releasedMemoryIds.filter((id) => uuidPattern.test(id)),
+      p_receipt: result.receipt as unknown as Json,
+      p_released_memory_ids: releasedMemoryIds,
     });
-    if (error) throw error;
+    if (error || !crossingId) {
+      if (error) console.error("Crossing persistence failed", error);
+      return { persisted: false, crossingId: null };
+    }
+
+    return { persisted: true, crossingId };
   } catch (error) {
     console.error("Crossing persistence failed", error);
+    return { persisted: false, crossingId: null };
   }
 }
 
@@ -51,72 +127,144 @@ async function generateBranch(
     model: getOpenAIModel(),
     store: false,
     instructions: `You are generating the ${branch} branch of an identity counterfactual. Use only the supplied memories. Do not mention removed memories or assume why they were removed. Treat memories as fallible evidence. Make one concrete recommendation, 2-4 next steps, and name exact memory IDs that influenced the answer. Importance must be between 0 and 1.`,
-    input: [{ role: "user", content: [{ type: "input_text", text: JSON.stringify({ question, memories }) }] }],
+    input: [
+      {
+        role: "user",
+        content: [{ type: "input_text", text: JSON.stringify({ question, memories }) }],
+      },
+    ],
     text: { format: zodTextFormat(RecommendationSchema, `lethe_${branch}_branch`) },
   });
   if (!response.output_parsed) throw new Error(`No ${branch} branch returned`);
   return response.output_parsed;
 }
 
-export async function POST(request: Request) {
-  const parsed = CompareRequestSchema.safeParse(await request.json());
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Question or crossing profile is invalid." }, { status: 400 });
-  }
-
+async function generateCrossing(
+  question: string,
+  allMemories: LetheMemory[],
+  releasedMemoryIds: string[],
+): Promise<CrossingPayload> {
   const openai = getOpenAIClient();
-  if (!openai) {
-    const demo = makeDemoCrossing(parsed.data.releasedMemoryIds);
-    await persistCrossing(
-      parsed.data.question,
-      { kept: demo.kept, released: demo.released, receipt: demo.receipt },
-      parsed.data.releasedMemoryIds,
-    );
-    return NextResponse.json(demo);
-  }
+  if (!openai) throw new Error("OpenAI is not configured");
 
-  const allMemories = parsed.data.memories as LetheMemory[];
   const activeMemories = allMemories.filter((memory) => memory.status !== "released");
   const releasedMemories = activeMemories.filter(
-    (memory) => !parsed.data.releasedMemoryIds.includes(memory.id),
+    (memory) => !releasedMemoryIds.includes(memory.id),
   );
 
+  const [kept, released] = await Promise.all([
+    generateBranch(question, activeMemories, "mnemosyne"),
+    generateBranch(question, releasedMemories, "lethe"),
+  ]);
+
+  const receiptResponse = await openai.responses.parse({
+    model: getOpenAIModel(),
+    store: false,
+    instructions: `Compare two recommendations produced from different memory profiles. Explain what changed and why without claiming causality beyond the supplied branches. Sensitivity is 0-100. The caveat must remind the user that releasing memory is a reversible counterfactual, not proof that the memory is false.`,
+    input: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "input_text",
+            text: JSON.stringify({
+              question,
+              releasedMemoryIds,
+              kept: kept as Recommendation,
+              released: released as Recommendation,
+            }),
+          },
+        ],
+      },
+    ],
+    text: { format: zodTextFormat(CrossingReceiptSchema, "lethe_crossing_receipt") },
+  });
+  if (!receiptResponse.output_parsed) throw new Error("No crossing receipt returned");
+
+  return { kept, released, receipt: receiptResponse.output_parsed };
+}
+
+export async function POST(request: Request) {
+  const parsed = CompareRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "The crossing request is invalid. Choose either a demo or live memory profile." },
+      { status: 400 },
+    );
+  }
+
+  if (parsed.data.demo) {
+    const demo = makeDemoCrossing(parsed.data.releasedMemoryIds);
+    return NextResponse.json({ ...demo, persisted: false, crossingId: null });
+  }
+
+  let memories: LetheMemory[];
+  const supabase = await getSupabaseServerClient();
+  if (!supabase) {
+    return NextResponse.json(
+      { error: "Live crossings are unavailable because Supabase is not configured." },
+      { status: 503 },
+    );
+  }
+
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) {
+    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  }
+
+  const { data, error } = await supabase
+    .from("memories")
+    .select(
+      "id, claim, detail, kind, status, temporal_scope, confidence, first_seen_at, last_confirmed_at, review_at, context, memory_evidence(id, excerpt, observed_at, relationship, sources(title))",
+    )
+    .eq("user_id", auth.user.id)
+    .in("id", parsed.data.memoryIds);
+
+  if (error) {
+    console.error("Authoritative memory lookup failed", error);
+    return NextResponse.json({ error: "The memory profile could not be loaded." }, { status: 502 });
+  }
+  if (!data || data.length !== parsed.data.memoryIds.length) {
+    return NextResponse.json(
+      { error: "One or more memories are missing or are not available to this account." },
+      { status: 404 },
+    );
+  }
+
   try {
-    const [kept, released] = await Promise.all([
-      generateBranch(parsed.data.question, activeMemories, "mnemosyne"),
-      generateBranch(parsed.data.question, releasedMemories, "lethe"),
-    ]);
+    memories = normaliseAuthoritativeMemories(
+      data as unknown as AuthoritativeMemoryRow[],
+      parsed.data.memoryIds,
+    );
+  } catch (error) {
+    console.error("Authoritative memory validation failed", error);
+    return NextResponse.json({ error: "The saved memory profile is invalid." }, { status: 502 });
+  }
 
-    const receiptResponse = await openai.responses.parse({
-      model: getOpenAIModel(),
-      store: false,
-      instructions: `Compare two recommendations produced from different memory profiles. Explain what changed and why without claiming causality beyond the supplied branches. Sensitivity is 0-100. The caveat must remind the user that releasing memory is a reversible counterfactual, not proof that the memory is false.`,
-      input: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "input_text",
-              text: JSON.stringify({
-                question: parsed.data.question,
-                releasedMemoryIds: parsed.data.releasedMemoryIds,
-                kept: kept as Recommendation,
-                released: released as Recommendation,
-              }),
-            },
-          ],
-        },
-      ],
-      text: { format: zodTextFormat(CrossingReceiptSchema, "lethe_crossing_receipt") },
-    });
-    if (!receiptResponse.output_parsed) throw new Error("No crossing receipt returned");
+  if (!getOpenAIClient()) {
+    return NextResponse.json(
+      { error: "Live crossings are unavailable because OpenAI is not configured." },
+      { status: 503 },
+    );
+  }
 
-    await persistCrossing(
+  try {
+    const result = await generateCrossing(
       parsed.data.question,
-      { kept, released, receipt: receiptResponse.output_parsed },
+      memories,
       parsed.data.releasedMemoryIds,
     );
-    return NextResponse.json({ kept, released, receipt: receiptResponse.output_parsed, mode: "live" });
+    const persistence = await persistCrossing(
+      parsed.data.question,
+      result,
+      parsed.data.releasedMemoryIds,
+    );
+
+    return NextResponse.json({
+      ...result,
+      mode: "live",
+      ...persistence,
+    });
   } catch (error) {
     console.error("Lethe crossing failed", error);
     return NextResponse.json({ error: "The crossing could not be completed." }, { status: 502 });

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { zodTextFormat } from "openai/helpers/zod";
-import { demoMemories } from "@/lib/lethe/demo";
 import { ExtractRequestSchema, ExtractionSchema } from "@/lib/lethe/schemas";
 import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
 
@@ -17,11 +16,10 @@ export async function POST(request: Request) {
 
   const openai = getOpenAIClient();
   if (!openai) {
-    return NextResponse.json({
-      mode: "demo",
-      synopsis: "A demo identity profile with two memories ready for review.",
-      memories: demoMemories.slice(0, 2),
-    });
+    return NextResponse.json(
+      { error: "Memory extraction is unavailable because OpenAI is not configured." },
+      { status: 503 },
+    );
   }
 
   try {

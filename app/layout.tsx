@@ -26,23 +26,23 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase,
-    title: "Lethe — Outgrow your AI",
+    title: "Lethe — Test what your AI remembers",
     description:
-      "An identity debugger that shows which memories steer your AI—and what changes when you let one go.",
+      "See when an old belief is steering today’s AI advice by comparing the same decision with and without selected memories.",
     applicationName: "Lethe",
     keywords: ["AI memory", "identity", "counterfactual", "personal AI"],
     openGraph: {
-      title: "Lethe — The right to outgrow your AI",
+      title: "Lethe — Test what your AI remembers",
       description:
-        "See which past version of you is steering the answer. Cross the river and compare.",
+        "See when an old belief is steering today’s AI advice.",
       type: "website",
-      images: [{ url: "/og.png", width: 1200, height: 630, alt: "Lethe — The right to outgrow your AI" }],
+      images: [{ url: "/og-v2.png", width: 1734, height: 907, alt: "Lethe — See when an old belief is steering today's AI advice" }],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Lethe — The right to outgrow your AI",
-      description: "An identity debugger for personal AI.",
-      images: ["/og.png"],
+      title: "Lethe — Test what your AI remembers",
+      description: "See when an old belief is steering today’s AI advice.",
+      images: ["/og-v2.png"],
     },
   };
 }

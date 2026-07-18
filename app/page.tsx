@@ -12,7 +12,6 @@ export default function Home() {
       services={{
         supabase: supabaseConfigured,
         openai: openaiConfigured,
-        demo: process.env.NEXT_PUBLIC_DEMO_MODE !== "false",
       }}
     />
   );

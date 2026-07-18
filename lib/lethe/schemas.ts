@@ -18,6 +18,45 @@ export const TemporalScopeSchema = z.enum([
   "unknown",
 ]);
 
+export const MemoryStatusSchema = z.enum([
+  "active",
+  "contextualized",
+  "released",
+  "rewritten",
+]);
+
+export const EvidenceSchema = z
+  .object({
+    id: z.string().min(1).max(200),
+    excerpt: z.string().min(1).max(1_500),
+    observedAt: z.string().nullable(),
+    relationship: z.enum([
+      "supports",
+      "contradicts",
+      "supersedes",
+      "contextualizes",
+    ]),
+    sourceTitle: z.string().min(1).max(160),
+  })
+  .strict();
+
+export const LetheMemorySchema = z
+  .object({
+    id: z.string().min(1).max(200),
+    claim: z.string().min(1).max(600),
+    detail: z.string().max(2_000),
+    kind: MemoryKindSchema,
+    status: MemoryStatusSchema,
+    temporalScope: TemporalScopeSchema,
+    confidence: z.number().min(0).max(1),
+    firstSeenAt: z.string().nullable(),
+    lastConfirmedAt: z.string().nullable(),
+    reviewAt: z.string().nullable(),
+    context: z.string().max(2_000).nullable(),
+    evidence: z.array(EvidenceSchema).max(100),
+  })
+  .strict();
+
 export const ExtractionSchema = z.object({
   memories: z.array(
     z.object({
@@ -77,8 +116,69 @@ export const ExtractRequestSchema = z.object({
   sourceDate: z.string().nullable().default(null),
 });
 
-export const CompareRequestSchema = z.object({
-  question: z.string().min(8).max(1_000),
-  memories: z.array(z.unknown()).min(1).max(100),
-  releasedMemoryIds: z.array(z.string()).max(50),
-});
+const QuestionSchema = z.string().min(8).max(1_000);
+
+const DemoCompareRequestSchema = z
+  .object({
+    demo: z.literal(true),
+    question: QuestionSchema,
+    memories: z.array(LetheMemorySchema).min(1).max(100),
+    releasedMemoryIds: z.array(z.string().min(1).max(200)).max(50),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const memoryIds = new Set(value.memories.map((memory) => memory.id));
+    if (memoryIds.size !== value.memories.length) {
+      context.addIssue({
+        code: "custom",
+        message: "Memory IDs must be unique.",
+        path: ["memories"],
+      });
+    }
+    if (value.releasedMemoryIds.some((id) => !memoryIds.has(id))) {
+      context.addIssue({
+        code: "custom",
+        message: "Released memories must be part of the supplied demo profile.",
+        path: ["releasedMemoryIds"],
+      });
+    }
+  });
+
+const LiveCompareRequestSchema = z
+  .object({
+    demo: z.literal(false),
+    question: QuestionSchema,
+    memoryIds: z.array(z.string().uuid()).min(1).max(100),
+    releasedMemoryIds: z.array(z.string().uuid()).max(50),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const memoryIds = new Set(value.memoryIds);
+    if (memoryIds.size !== value.memoryIds.length) {
+      context.addIssue({
+        code: "custom",
+        message: "Memory IDs must be unique.",
+        path: ["memoryIds"],
+      });
+    }
+    if (value.releasedMemoryIds.some((id) => !memoryIds.has(id))) {
+      context.addIssue({
+        code: "custom",
+        message: "Released memories must be part of the active profile.",
+        path: ["releasedMemoryIds"],
+      });
+    }
+  });
+
+export const CompareRequestSchema = z.discriminatedUnion("demo", [
+  DemoCompareRequestSchema,
+  LiveCompareRequestSchema,
+]);
+
+export const RecommendRequestSchema = z
+  .object({
+    question: QuestionSchema,
+    memories: z.array(LetheMemorySchema).min(1).max(100),
+    releasedMemoryIds: z.array(z.string()).max(50).optional(),
+  })
+  .strict();

@@ -2,16 +2,25 @@
 
 **The right to outgrow your AI.**
 
-Lethe is a conversation-first personal AI with an unusual safety valve: it notices when a remembered belief changes its advice. Users ask ordinary questions in one calm chat, while memory, imports, recent decisions, and the counterfactual comparison stay progressively disclosed.
+Lethe is a private growth journal with a whole-user context Brain. People log ordinary moments, receive a grounded reflection, keep only the patterns they approve, and ask for help without having to start a new isolated chat for every part of their life.
 
-Behind each answer, Lethe runs a controlled experiment:
+The Brain does not paste a lifetime transcript into every prompt. It builds a bounded, inspectable context pack from:
+
+- relevant and recent journal moments;
+- user-approved working patterns;
+- prior Lethe advice, used for continuity rather than evidence; and
+- any journal moment the user explicitly pins.
+
+Each answer includes a collapsed “What Lethe remembered” receipt. Brain recall can be turned off for both questions and journal reflections; an explicitly pinned moment still works. Canonical journal entries remain separate from rebuildable search indexes, and journal text is never silently promoted into a lasting pattern.
+
+Lethe also keeps its original safety valve. For an approved pattern, it can run a controlled counterfactual:
 
 - **Mnemosyne** keeps the remembered profile.
 - **Lethe** releases selected memories for one isolated answer.
 - A compact **memory check** appears in the chat only when it is useful.
 - Expanding it reveals what changed, how sensitive the answer was, and which memories mattered.
 
-Users create a Lethe account, then log one explicit memory directly in the composer or import a longer conversation and approve extracted claims before anything is saved. Email/password authentication, profile data, memories, and saved crossings all use the same Supabase user identity.
+Users create a Lethe account, then write a journal entry or import an older conversation. Suggested patterns require explicit approval before joining the Brain. Email/password authentication, journal data, patterns, advice receipts, and saved counterfactuals all use the same Supabase user identity.
 
 ## Stack
 
@@ -64,7 +73,11 @@ SMTP in Supabase rather than relying on the development mail limits.
 ## Product routes
 
 - `POST /api/extract` — turns imported conversation text into structured memories and evidence.
-- `POST /api/recommend` — produces a traceable recommendation from a memory profile.
+- `GET|POST /api/journal` — loads or saves private journal moments.
+- `POST /api/journal/:id/reflect` — reflects on one entry with optional Brain recall and a stored context receipt.
+- `POST /api/recommend` — builds an owner-scoped Brain context pack and atomically saves a traceable answer.
+- `GET /api/advice` — returns saved normal answers with their exact historical context receipts.
+- `GET /api/brain` — returns counts for the signed-in user's journal, approved patterns, and prior advice.
 - `POST /api/compare` — runs isolated Mnemosyne/Lethe branches, compares them, and persists the receipt when signed in.
 - `GET /api/crossings` — returns reopenable saved decisions with both recommendations and their memory influences.
 - `GET|POST /api/memories` — loads or imports the signed-in user's memory river.

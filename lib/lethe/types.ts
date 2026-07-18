@@ -59,6 +59,51 @@ export type Recommendation = {
   influences: Influence[];
 };
 
+export type BrainContextAuthority =
+  | "raw_experience"
+  | "approved_pattern"
+  | "assistant_history";
+
+export type BrainContextKind = "journal" | "pattern" | "prior_advice";
+
+export type BrainSelectionReason =
+  | "pinned"
+  | "recent"
+  | "relevant"
+  | "approved"
+  | "continuity";
+
+export type BrainContextInfluence = {
+  contextId: string;
+  effect: "supports" | "cautions" | "background";
+  importance: number;
+  explanation: string;
+};
+
+export type BrainRecommendation = Recommendation & {
+  contextInfluences: BrainContextInfluence[];
+};
+
+export type BrainReceiptItem = {
+  contextId: string;
+  authority: BrainContextAuthority;
+  kind: BrainContextKind;
+  itemId: string;
+  title: string;
+  excerpt: string;
+  occurredAt: string | null;
+  selectionReason: BrainSelectionReason;
+  sourceRevision: number | null;
+  effect: BrainContextInfluence["effect"] | null;
+  explanation: string | null;
+};
+
+export type BrainContextReceipt = {
+  enabled: boolean;
+  version: 1;
+  items: BrainReceiptItem[];
+};
+
 export type CrossingResult = {
   kept: Recommendation;
   released: Recommendation;
@@ -103,6 +148,7 @@ export type JournalEntry = {
   content: string;
   sourceDate: string;
   reflection: JournalReflection | null;
+  reflectionReceipt: BrainContextReceipt | null;
   contentRevision: number;
   reflectedRevision: number | null;
   memoryIds: string[];

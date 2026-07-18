@@ -1,4 +1,7 @@
-import { JournalReflectionSchema } from "@/lib/lethe/schemas";
+import {
+  BrainContextReceiptSchema,
+  JournalReflectionSchema,
+} from "@/lib/lethe/schemas";
 import type { JournalEntry } from "@/lib/lethe/types";
 
 export type JournalSourceRow = {
@@ -7,6 +10,7 @@ export type JournalSourceRow = {
   content: string | null;
   source_date: string | null;
   reflection: unknown;
+  reflection_context: unknown;
   content_revision: number;
   reflected_revision: number | null;
   created_at: string;
@@ -15,10 +19,11 @@ export type JournalSourceRow = {
 };
 
 export const JOURNAL_SOURCE_SELECT =
-  "id, title, content, source_date, reflection, content_revision, reflected_revision, created_at, updated_at, memory_evidence(memory_id)";
+  "id, title, content, source_date, reflection, reflection_context, content_revision, reflected_revision, created_at, updated_at, memory_evidence(memory_id)";
 
 export function normaliseJournalEntry(row: JournalSourceRow): JournalEntry {
   const reflection = JournalReflectionSchema.safeParse(row.reflection);
+  const reflectionReceipt = BrainContextReceiptSchema.safeParse(row.reflection_context);
   const memoryIds = [
     ...new Set((row.memory_evidence ?? []).map((evidence) => evidence.memory_id)),
   ];
@@ -29,6 +34,7 @@ export function normaliseJournalEntry(row: JournalSourceRow): JournalEntry {
     content: row.content ?? "",
     sourceDate: row.source_date ?? row.created_at.slice(0, 10),
     reflection: reflection.success ? reflection.data : null,
+    reflectionReceipt: reflectionReceipt.success ? reflectionReceipt.data : null,
     contentRevision: row.content_revision,
     reflectedRevision: row.reflected_revision,
     memoryIds,

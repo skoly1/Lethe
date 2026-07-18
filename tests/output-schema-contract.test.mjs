@@ -5,6 +5,12 @@ import { z } from "zod";
 
 import { parseGenerateRequest } from "../codex-gateway/src/validation.mjs";
 import {
+  contextItemsForPersistence,
+  resolveBrainContextInfluences,
+  sanitiseBrainRecommendation,
+} from "../lib/lethe/brain.ts";
+import {
+  BrainRecommendationSchema,
   CrossingReceiptSchema,
   ExtractionSchema,
   JournalReflectionSchema,
@@ -18,6 +24,35 @@ const cases = [
     schema: ExtractionSchema,
     valid: { memories: [], synopsis: "No durable memories found." },
     invalid: { memories: [], synopsis: 42 },
+  },
+  {
+    name: "brain recommendation",
+    schema: BrainRecommendationSchema,
+    valid: {
+      title: "A reversible next step",
+      summary: "Try a small experiment.",
+      recommendation: "Run it for one week.",
+      nextSteps: ["Choose a start date", "Review the result"],
+      uncertainties: [],
+      influences: [],
+      contextInfluences: [
+        {
+          contextId: "journal:8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+          effect: "background",
+          importance: 0.4,
+          explanation: "A similar recent moment provides context.",
+        },
+      ],
+    },
+    invalid: {
+      title: "A reversible next step",
+      summary: "Try a small experiment.",
+      recommendation: "Run it for one week.",
+      nextSteps: ["Choose a start date", "Review the result"],
+      uncertainties: [],
+      influences: [],
+      contextInfluences: [{ contextId: "invented", effect: "certain", importance: 2 }],
+    },
   },
   {
     name: "journal reflection",
@@ -45,7 +80,7 @@ const cases = [
       title: "A reversible next step",
       summary: "Try a small experiment.",
       recommendation: "Run it for one week.",
-      nextSteps: ["Choose a start date"],
+      nextSteps: ["Choose a start date", "Review the result"],
       uncertainties: [],
       influences: [],
     },
@@ -98,15 +133,93 @@ test("the gateway accepts every Zod schema Lethe sends to Codex", () => {
   }
 });
 
-test("a recommendation can use journal context before any memory is approved", () => {
+test("a recommendation asks the server brain for context instead of trusting browser data", () => {
   const request = RecommendRequestSchema.parse({
     question: "What small step should I take next?",
-    journalContext: "I felt energized after helping a teammate solve a problem.",
+    pinnedSourceIds: ["8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e"],
   });
 
-  assert.deepEqual(request.memories, []);
-  assert.equal(
-    request.journalContext,
-    "I felt energized after helping a teammate solve a problem.",
+  assert.deepEqual(request.pinnedSourceIds, [
+    "8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+  ]);
+  assert.equal(request.useBrain, true);
+  assert.throws(
+    () => RecommendRequestSchema.parse({
+      question: "What small step should I take next?",
+      memories: [],
+      journalContext: "Browser-supplied private context must not be trusted.",
+    }),
   );
+});
+
+test("approved pattern influence and visible provenance use one canonical signal", () => {
+  const pack = {
+    enabled: true,
+    items: [
+      {
+        contextId: "pattern:8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+        authority: "approved_pattern",
+        kind: "pattern",
+        itemId: "8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+        title: "I protect time for focused work",
+        text: "I protect time for focused work.",
+        occurredAt: "2026-07-19T00:00:00Z",
+        selectionReason: "approved",
+        score: 0.8,
+        sourceRevision: null,
+      },
+      {
+        contextId: "journal:9e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+        authority: "raw_experience",
+        kind: "journal",
+        itemId: "9e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+        title: "A focused morning",
+        text: "I finished the hard part before noon.",
+        occurredAt: "2026-07-19T00:00:00Z",
+        selectionReason: "relevant",
+        score: 0.7,
+        sourceRevision: 1,
+      },
+    ],
+  };
+  const recommendation = sanitiseBrainRecommendation({
+    title: "Protect one morning",
+    summary: "Use a small trial.",
+    recommendation: "Reserve one focused morning.",
+    nextSteps: ["Choose a morning", "Review the result"],
+    uncertainties: [],
+    influences: [{
+      memoryId: "8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+      direction: "toward",
+      importance: 0.8,
+      explanation: "The approved pattern supports a protected trial.",
+    }],
+    contextInfluences: [
+      {
+        contextId: "pattern:8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+        effect: "background",
+        importance: 0.1,
+        explanation: "This contradictory duplicate must be discarded.",
+      },
+      {
+        contextId: "journal:9e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e",
+        effect: "supports",
+        importance: 0.7,
+        explanation: "The journal moment shows the trial has worked once.",
+      },
+    ],
+  }, pack);
+
+  assert.deepEqual(
+    recommendation.contextInfluences.map((item) => item.contextId),
+    ["journal:9e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e"],
+  );
+
+  const resolved = resolveBrainContextInfluences(recommendation);
+  const persisted = contextItemsForPersistence(pack, resolved);
+  const pattern = persisted.find((item) => item.itemType === "pattern");
+  assert.equal(pattern?.used, true);
+  assert.equal(pattern?.effect, "supports");
+  assert.equal(pattern?.importance, 0.8);
+  assert.equal(pattern?.explanation, "The approved pattern supports a protected trial.");
 });

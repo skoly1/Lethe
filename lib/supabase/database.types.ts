@@ -78,6 +78,7 @@ export type Database = {
           last_confirmed_at: string | null
           review_at: string | null
           rewritten_from_id: string | null
+          search_document: unknown
           status: string
           temporal_scope: string
           updated_at: string
@@ -95,6 +96,7 @@ export type Database = {
           last_confirmed_at?: string | null
           review_at?: string | null
           rewritten_from_id?: string | null
+          search_document?: unknown
           status?: string
           temporal_scope?: string
           updated_at?: string
@@ -112,6 +114,7 @@ export type Database = {
           last_confirmed_at?: string | null
           review_at?: string | null
           rewritten_from_id?: string | null
+          search_document?: unknown
           status?: string
           temporal_scope?: string
           updated_at?: string
@@ -237,6 +240,101 @@ export type Database = {
         }
         Relationships: []
       }
+      recommendation_context_items: {
+        Row: {
+          created_at: string
+          effect: string | null
+          explanation: string | null
+          id: string
+          importance: number | null
+          item_type: string
+          memory_id: string | null
+          occurred_at: string
+          position: number
+          prior_recommendation_id: string | null
+          recommendation_id: string
+          score: number
+          selection_reason: string
+          snapshot_excerpt: string
+          snapshot_title: string
+          source_id: string | null
+          source_revision: number | null
+          used: boolean
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          effect?: string | null
+          explanation?: string | null
+          id?: string
+          importance?: number | null
+          item_type: string
+          memory_id?: string | null
+          occurred_at: string
+          position: number
+          prior_recommendation_id?: string | null
+          recommendation_id: string
+          score: number
+          selection_reason: string
+          snapshot_excerpt: string
+          snapshot_title: string
+          source_id?: string | null
+          source_revision?: number | null
+          used?: boolean
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          effect?: string | null
+          explanation?: string | null
+          id?: string
+          importance?: number | null
+          item_type?: string
+          memory_id?: string | null
+          occurred_at?: string
+          position?: number
+          prior_recommendation_id?: string | null
+          recommendation_id?: string
+          score?: number
+          selection_reason?: string
+          snapshot_excerpt?: string
+          snapshot_title?: string
+          source_id?: string | null
+          source_revision?: number | null
+          used?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recommendation_context_items_memory_id_user_id_fkey"
+            columns: ["memory_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "memories"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "recommendation_context_items_prior_recommendation_id_user__fkey"
+            columns: ["prior_recommendation_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "recommendations"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "recommendation_context_items_recommendation_id_user_id_fkey"
+            columns: ["recommendation_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "recommendations"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "recommendation_context_items_source_id_user_id_fkey"
+            columns: ["source_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       recommendation_influences: {
         Row: {
           direction: string
@@ -284,36 +382,45 @@ export type Database = {
       }
       recommendations: {
         Row: {
+          ai_provider: string
           answer: string
+          brain_enabled: boolean
           created_at: string
           id: string
           next_steps: Json
           profile_variant: string
           question: string
+          search_document: unknown
           summary: string
           title: string
           uncertainties: Json
           user_id: string
         }
         Insert: {
+          ai_provider?: string
           answer: string
+          brain_enabled?: boolean
           created_at?: string
           id?: string
           next_steps?: Json
           profile_variant: string
           question: string
+          search_document?: unknown
           summary: string
           title: string
           uncertainties?: Json
           user_id: string
         }
         Update: {
+          ai_provider?: string
           answer?: string
+          brain_enabled?: boolean
           created_at?: string
           id?: string
           next_steps?: Json
           profile_variant?: string
           question?: string
+          search_document?: unknown
           summary?: string
           title?: string
           uncertainties?: Json
@@ -330,6 +437,8 @@ export type Database = {
           metadata: Json
           reflected_revision: number | null
           reflection: Json | null
+          reflection_context: Json | null
+          search_document: unknown
           source_date: string | null
           source_type: string
           title: string
@@ -344,6 +453,8 @@ export type Database = {
           metadata?: Json
           reflected_revision?: number | null
           reflection?: Json | null
+          reflection_context?: Json | null
+          search_document?: unknown
           source_date?: string | null
           source_type?: string
           title: string
@@ -358,6 +469,8 @@ export type Database = {
           metadata?: Json
           reflected_revision?: number | null
           reflection?: Json | null
+          reflection_context?: Json | null
+          search_document?: unknown
           source_date?: string | null
           source_type?: string
           title?: string
@@ -385,6 +498,35 @@ export type Database = {
           memory_ids: string[]
           source_id: string
         }[]
+      }
+      recall_brain_context: {
+        Args: {
+          p_advice_limit?: number
+          p_journal_limit?: number
+          p_pinned_source_ids?: string[]
+          p_query: string
+        }
+        Returns: {
+          authority: string
+          context_id: string
+          excerpt: string
+          item_id: string
+          item_type: string
+          occurred_at: string
+          score: number
+          selection_reason: string
+          source_revision: number | null
+          title: string
+        }[]
+      }
+      record_brain_recommendation: {
+        Args: {
+          p_ai_provider: string
+          p_context_items: Json
+          p_question: string
+          p_recommendation: Json
+        }
+        Returns: string
       }
       record_crossing: {
         Args: {

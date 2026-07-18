@@ -57,34 +57,45 @@ export const LetheMemorySchema = z
   })
   .strict();
 
-export const ExtractionSchema = z.object({
-  memories: z.array(
-    z.object({
-      claim: z.string(),
-      detail: z.string(),
-      kind: MemoryKindSchema,
-      temporalScope: TemporalScopeSchema,
-      confidence: z.number(),
-      firstSeenAt: z.string().nullable(),
-      lastConfirmedAt: z.string().nullable(),
-      reviewAt: z.string().nullable(),
-      context: z.string().nullable(),
-      evidence: z.array(
-        z.object({
-          excerpt: z.string(),
-          observedAt: z.string().nullable(),
-          relationship: z.enum([
-            "supports",
-            "contradicts",
-            "supersedes",
-            "contextualizes",
-          ]),
-        }),
-      ),
-    }),
-  ),
-  synopsis: z.string(),
-});
+export const ExtractionSchema = z
+  .object({
+    memories: z
+      .array(
+        z
+          .object({
+            claim: z.string().min(1).max(600),
+            detail: z.string().max(2_000),
+            kind: MemoryKindSchema,
+            temporalScope: TemporalScopeSchema,
+            confidence: z.number().min(0).max(1),
+            firstSeenAt: z.iso.date().nullable(),
+            lastConfirmedAt: z.iso.date().nullable(),
+            reviewAt: z.iso.date().nullable(),
+            context: z.string().max(2_000).nullable(),
+            evidence: z
+              .array(
+                z
+                  .object({
+                    excerpt: z.string().min(1).max(1_500),
+                    observedAt: z.iso.date().nullable(),
+                    relationship: z.enum([
+                      "supports",
+                      "contradicts",
+                      "supersedes",
+                      "contextualizes",
+                    ]),
+                  })
+                  .strict(),
+              )
+              .min(1)
+              .max(10),
+          })
+          .strict(),
+      )
+      .max(40),
+    synopsis: z.string().max(2_000),
+  })
+  .strict();
 
 export const JournalMemoryCandidateSchema = z
   .object({
@@ -128,20 +139,57 @@ export const JournalReflectionSchema = z
   .strict();
 
 export const InfluenceSchema = z.object({
-  memoryId: z.string(),
+  memoryId: z.string().min(1).max(200),
   direction: z.enum(["toward", "away", "constraint"]),
-  importance: z.number(),
-  explanation: z.string(),
-});
+  importance: z.number().min(0).max(1),
+  explanation: z.string().min(1).max(600),
+}).strict();
 
 export const RecommendationSchema = z.object({
-  title: z.string(),
-  summary: z.string(),
-  recommendation: z.string(),
-  nextSteps: z.array(z.string()),
-  uncertainties: z.array(z.string()),
-  influences: z.array(InfluenceSchema),
-});
+  title: z.string().min(1).max(240),
+  summary: z.string().min(1).max(3_000),
+  recommendation: z.string().min(1).max(20_000),
+  nextSteps: z.array(z.string().min(1).max(2_000)).min(2).max(4),
+  uncertainties: z.array(z.string().min(1).max(2_000)).max(10),
+  influences: z.array(InfluenceSchema).max(100),
+}).strict();
+
+export const BrainContextInfluenceSchema = z
+  .object({
+    contextId: z.string().min(1).max(240),
+    effect: z.enum(["supports", "cautions", "background"]),
+    importance: z.number().min(0).max(1),
+    explanation: z.string().min(1).max(600),
+  })
+  .strict();
+
+export const BrainRecommendationSchema = RecommendationSchema.extend({
+  contextInfluences: z.array(BrainContextInfluenceSchema).max(12),
+}).strict();
+
+export const BrainReceiptItemSchema = z
+  .object({
+    contextId: z.string().min(1).max(240),
+    authority: z.enum(["raw_experience", "approved_pattern", "assistant_history"]),
+    kind: z.enum(["journal", "pattern", "prior_advice"]),
+    itemId: z.string().uuid(),
+    title: z.string().min(1).max(600),
+    excerpt: z.string().min(1).max(6_000),
+    occurredAt: z.string().nullable(),
+    selectionReason: z.enum(["pinned", "recent", "relevant", "approved", "continuity"]),
+    sourceRevision: z.number().int().positive().nullable(),
+    effect: z.enum(["supports", "cautions", "background"]).nullable(),
+    explanation: z.string().max(600).nullable(),
+  })
+  .strict();
+
+export const BrainContextReceiptSchema = z
+  .object({
+    enabled: z.boolean(),
+    version: z.literal(1),
+    items: z.array(BrainReceiptItemSchema).max(32),
+  })
+  .strict();
 
 export const CrossingReceiptSchema = z.object({
   summary: z.string(),
@@ -220,8 +268,7 @@ export const CompareRequestSchema = z.discriminatedUnion("demo", [
 export const RecommendRequestSchema = z
   .object({
     question: QuestionSchema,
-    memories: z.array(LetheMemorySchema).max(100).optional().default([]),
-    journalContext: z.string().trim().min(1).max(20_000).optional(),
-    releasedMemoryIds: z.array(z.string()).max(50).optional(),
+    pinnedSourceIds: z.array(z.string().uuid()).max(3).optional().default([]),
+    useBrain: z.boolean().optional().default(true),
   })
   .strict();

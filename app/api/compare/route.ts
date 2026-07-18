@@ -134,7 +134,9 @@ async function generateCrossing(
   releasedMemoryIds: string[],
   userId: string,
 ): Promise<CrossingPayload> {
-  const activeMemories = allMemories.filter((memory) => memory.status !== "released");
+  const activeMemories = allMemories.filter(
+    (memory) => memory.status === "active" || memory.status === "contextualized",
+  );
   const releasedMemories = activeMemories.filter(
     (memory) => !releasedMemoryIds.includes(memory.id),
   );

@@ -191,6 +191,7 @@ try {
   if (!immutableError) throw new Error("Receipt immutability check unexpectedly succeeded.");
 
   const recommendation = {
+    brainEnabled: true,
     title: "Protect a pilot window",
     recommendation: "Run a short, reversible pilot.",
     summary: "Use the current evidence without treating it as identity.",
@@ -205,6 +206,97 @@ try {
       },
     ],
   };
+
+  const { data: recalledContext, error: recallError } = await supabase.rpc(
+    "recall_brain_context",
+    {
+      p_query: "Should I try a clearly scoped leadership pilot?",
+      p_pinned_source_ids: [journalSourceId],
+      p_journal_limit: 6,
+      p_advice_limit: 2,
+    },
+  );
+  if (
+    recallError ||
+    !recalledContext?.some((item) =>
+      item.item_id === journalSourceId && item.selection_reason === "pinned"
+    )
+  ) {
+    throw new Error(`Brain recall failed: ${recallError?.message}`);
+  }
+
+  const { data: brainRecommendationId, error: brainRecordError } = await supabase.rpc(
+    "record_brain_recommendation",
+    {
+      p_question: "Should I try a clearly scoped leadership pilot?",
+      p_recommendation: recommendation,
+      p_context_items: [
+        ...recalledContext.map((item, index) => ({
+          itemType: item.item_type,
+          itemId: item.item_id,
+          title: item.title,
+          excerpt: item.excerpt,
+          occurredAt: item.occurred_at,
+          sourceRevision: item.source_revision,
+          selectionReason: item.selection_reason,
+          score: item.score,
+          rank: index + 1,
+          used: item.item_id === journalSourceId,
+          effect: item.item_id === journalSourceId ? "supports" : null,
+          importance: item.item_id === journalSourceId ? 0.75 : null,
+          explanation: item.item_id === journalSourceId
+            ? "The pinned journal moment grounds the reversible pilot."
+            : null,
+        })),
+        {
+          itemType: "pattern",
+          itemId: memoryId,
+          title: memory.claim,
+          excerpt: [memory.claim, memory.detail, memory.context].filter(Boolean).join(" — "),
+          occurredAt: memory.updated_at,
+          sourceRevision: null,
+          selectionReason: "approved",
+          score: 0.8,
+          rank: recalledContext.length + 1,
+          used: true,
+          effect: "supports",
+          importance: 0.8,
+          explanation: "The memory favors focused work.",
+        },
+      ],
+      p_ai_provider: "backend-smoke",
+    },
+  );
+  if (brainRecordError || !brainRecommendationId) {
+    throw new Error(`Brain recommendation persistence failed: ${brainRecordError?.message}`);
+  }
+  recommendationIds.push(brainRecommendationId);
+
+  const { data: brainReceipt, error: brainReceiptError } = await supabase
+    .from("recommendation_context_items")
+    .select("id, item_type, source_id, memory_id, selection_reason, used, effect, importance, explanation")
+    .eq("recommendation_id", brainRecommendationId);
+  if (
+    brainReceiptError ||
+    !brainReceipt?.some((item) =>
+      item.source_id === journalSourceId &&
+      item.used &&
+      item.effect === "supports" &&
+      Number(item.importance) === 0.75 &&
+      item.explanation
+    ) ||
+    !brainReceipt?.some((item) =>
+      item.item_type === "pattern" &&
+      item.memory_id === memoryId &&
+      item.selection_reason === "approved" &&
+      item.used &&
+      item.effect === "supports" &&
+      Number(item.importance) === 0.8
+    )
+  ) {
+    throw new Error(`Brain provenance receipt failed: ${brainReceiptError?.message}`);
+  }
+
   const question = `Backend smoke crossing ${randomUUID()}`;
   const { data: savedCrossingId, error: crossingError } = await supabase.rpc(
     "record_crossing",
@@ -239,10 +331,10 @@ try {
   if (crossingReadError) {
     throw new Error(`Crossing receipt read failed: ${crossingReadError.message}`);
   }
-  recommendationIds = [
+  recommendationIds.push(...[
     crossing.kept_recommendation_id,
     crossing.released_recommendation_id,
-  ].filter(Boolean);
+  ].filter(Boolean));
 
   const { error: isolationError } = await supabase.from("memories").insert({
     user_id: randomUUID(),
@@ -275,6 +367,9 @@ try {
         "transactional_import",
         "transactional_memory_update",
         "transactional_crossing",
+        "bounded_brain_recall",
+        "atomic_brain_recommendation",
+        "brain_context_provenance",
         "updated_at_trigger",
         "relational_evidence",
         "immutable_receipt",

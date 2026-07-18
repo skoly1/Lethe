@@ -3,6 +3,7 @@
 import type { User } from "@supabase/supabase-js";
 import {
   ArrowUp,
+  Brain,
   Bot,
   BookOpen,
   CalendarDays,
@@ -36,6 +37,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountDialog, AuthGate, PasswordResetDialog } from "@/components/auth-ui";
 import { demoMemories } from "@/lib/lethe/demo";
 import type {
+  BrainContextReceipt,
+  BrainRecommendation,
   CrossingResult,
   JournalEntry,
   JournalReflection,
@@ -97,14 +100,35 @@ type CrossingHistoryItem = {
   createdAt: string;
 };
 
+type AdviceHistoryItem = {
+  id: string;
+  question: string;
+  recommendation: BrainRecommendation;
+  receipt: BrainContextReceipt;
+  createdAt: string;
+  persisted: true;
+};
+
+type BrainStats = {
+  version: 1;
+  journalMoments: number;
+  approvedPatterns: number;
+  pastAdvice: number;
+  retrieval: "full_text_and_recency";
+};
+
 type ChatEntry =
   | {
       id: string;
       kind: "advice";
       question: string;
-      journalContext: string | null;
+      pinnedSourceId: string | null;
+      brainEnabled: boolean;
       status: "loading" | "complete" | "error";
-      recommendation: Recommendation | null;
+      recommendation: BrainRecommendation | null;
+      receipt: BrainContextReceipt | null;
+      recommendationId?: string | null;
+      persisted?: boolean;
       error?: string;
       createdAt: string;
     }
@@ -359,8 +383,13 @@ function AdviceCard({
   if (entry.status === "loading") {
     return (
       <article className="advice-card advice-card--loading" role="status">
-        <span className="advice-card__icon"><Compass size={18} /></span>
-        <div><strong>Finding a useful next step…</strong><p>Lethe is reading this as context, not as a permanent truth about you.</p></div>
+        <span className="advice-card__icon">{entry.brainEnabled ? <Brain size={18} /> : <Compass size={18} />}</span>
+        <div>
+          <strong>Finding a useful next step…</strong>
+          <p>{entry.brainEnabled
+            ? "Lethe is recalling a few relevant moments from across your journal."
+            : "Lethe is answering without searching your journal."}</p>
+        </div>
       </article>
     );
   }
@@ -384,11 +413,56 @@ function AdviceCard({
       <p className="advice-card__recommendation">{advice.recommendation}</p>
       {advice.nextSteps.length > 0 && (
         <section className="advice-next-step">
-          <span>Try this next</span>
-          <p>{advice.nextSteps[0]}</p>
+          <span>Try these next</span>
+          <ol>
+            {advice.nextSteps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}
+          </ol>
         </section>
       )}
-      {entry.journalContext && <p className="advice-card__context"><Feather size={14} /> Grounded in the journal entry you chose.</p>}
+      {entry.receipt?.items.some((item) => item.selectionReason === "pinned") && (
+        <p className="advice-card__context"><Feather size={14} /> The journal moment you chose was pinned for this answer.</p>
+      )}
+      {entry.receipt && (
+        <details className="brain-receipt">
+          <summary>
+            <span><Brain size={16} /><strong>What Lethe remembered</strong></span>
+            <span>{entry.receipt.enabled
+              ? `${entry.receipt.items.length} ${entry.receipt.items.length === 1 ? "moment" : "moments"}`
+              : entry.receipt.items.length ? "Pinned only" : "Brain off"}<ChevronDown size={16} /></span>
+          </summary>
+          {entry.receipt.items.length ? (
+            <div className="brain-receipt__items">
+              {entry.receipt.items.map((item) => (
+                <article className={`brain-receipt__item brain-receipt__item--${item.kind}`} key={item.contextId}>
+                  <div className="brain-receipt__item-heading">
+                    <span>
+                      {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
+                      <strong>{item.kind === "journal" ? "Journal moment" : item.kind === "pattern" ? "Approved pattern" : "Past Lethe advice"}</strong>
+                    </span>
+                    <small>{item.kind === "prior_advice" ? "continuity only" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
+                  </div>
+                  <p>{item.excerpt}</p>
+                  {item.explanation && (
+                    <div className="brain-receipt__influence">
+                      <span>{item.effect === "cautions" ? "Caution" : item.effect === "supports" ? "Material influence" : "Background"}</span>
+                      <p>{item.explanation}</p>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : entry.receipt.enabled ? (
+            <p className="brain-receipt__empty">No personal moment was relevant enough to include, so this answer used general reasoning.</p>
+          ) : (
+            <p className="brain-receipt__empty">Automatic recall was off for this question. Lethe did not search your journal.</p>
+          )}
+          <p className="brain-receipt__note"><ShieldCheck size={14} /> {entry.receipt.enabled
+            ? "Your full journal stayed in Lethe. Only the moments listed here were sent with this question."
+            : entry.receipt.items.length
+              ? "Automatic recall was off. Only the journal moment you explicitly pinned was sent with this question."
+              : "Automatic recall was off. No journal context was sent with this question."}</p>
+        </details>
+      )}
       {canCheckPerspective && (
         <button className="text-action" onClick={() => onCheckPerspective(entry.question)} type="button">
           Check whether an old pattern changes this advice <ChevronRight size={16} />
@@ -437,6 +511,29 @@ function JournalEntryCard({
             <div><dt>Possible lesson</dt><dd>{entry.reflection.lesson}</dd></div>
             <div className="journal-reflection__next"><dt>One small next step</dt><dd>{entry.reflection.nextStep}</dd></div>
           </dl>
+          {entry.reflectionReceipt && entry.reflectionReceipt.items.length > 0 && (
+            <details className="brain-receipt brain-receipt--reflection">
+              <summary>
+                <span><Brain size={15} /><strong>Context behind this reflection</strong></span>
+                <span>{entry.reflectionReceipt.items.length} recalled<ChevronDown size={15} /></span>
+              </summary>
+              <div className="brain-receipt__items">
+                {entry.reflectionReceipt.items.map((item) => (
+                  <article className={`brain-receipt__item brain-receipt__item--${item.kind}`} key={item.contextId}>
+                    <div className="brain-receipt__item-heading">
+                      <span>
+                        {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
+                        <strong>{item.kind === "journal" ? "Earlier journal moment" : item.kind === "pattern" ? "Approved pattern" : "Past Lethe advice"}</strong>
+                      </span>
+                      <small>{item.kind === "prior_advice" ? "continuity only" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
+                    </div>
+                    <p>{item.excerpt}</p>
+                  </article>
+                ))}
+              </div>
+              <p className="brain-receipt__note"><ShieldCheck size={14} /> These are the earlier parts of your story Lethe considered alongside this entry.</p>
+            </details>
+          )}
           <div className="journal-entry-card__actions">
             <button onClick={() => onAsk(entry)} type="button"><Compass size={16} /> Ask about this</button>
             {entry.reflection.memoryCandidate && (
@@ -462,15 +559,19 @@ function JournalEntryCard({
 
 function HistoryDrawer({
   open,
+  advice,
   history,
   onClose,
   onNewChat,
+  onSelectAdvice,
   onSelect,
 }: {
   open: boolean;
+  advice: AdviceHistoryItem[];
   history: CrossingHistoryItem[];
   onClose: () => void;
   onNewChat: () => void;
+  onSelectAdvice: (item: AdviceHistoryItem) => void;
   onSelect: (item: CrossingHistoryItem) => void;
 }) {
   useEffect(() => {
@@ -490,24 +591,34 @@ function HistoryDrawer({
         </div>
         <button className="new-chat-button" onClick={onNewChat} type="button"><MessageSquarePlus size={18} /> Ask something new</button>
         <div className="history-drawer-list">
-          {history.length ? history.map((item) => (
+          {advice.map((item) => (
+            <button key={item.id} onClick={() => onSelectAdvice(item)} type="button">
+              <span>{item.question}</span>
+              <small>{formatRelativeDate(item.createdAt)} · Lethe’s perspective</small>
+            </button>
+          ))}
+          {history.map((item) => (
             <button disabled={!item.kept || !item.released} key={item.id} onClick={() => onSelect(item)} type="button">
               <span>{item.question}</span>
               <small>{formatRelativeDate(item.createdAt)} · perspective check</small>
             </button>
-          )) : (
-            <div className="drawer-empty"><Clock3 size={22} /><p>Your saved perspective checks will appear here, separate from your journal.</p></div>
+          ))}
+          {!advice.length && !history.length && (
+            <div className="drawer-empty"><Clock3 size={22} /><p>Your saved advice will appear here, separate from your journal.</p></div>
           )}
         </div>
-        <p className="drawer-footnote"><History size={15} /> Journal entries stay on Today. Only perspective checks appear here.</p>
+        <p className="drawer-footnote"><History size={15} /> Past advice provides continuity, but never becomes a fact about you.</p>
       </aside>
     </div>
   );
 }
 
-function MemoryDrawer({
+function BrainDrawer({
   open,
   memories,
+  journalCount,
+  adviceCount,
+  brainEnabled,
   selectedId,
   profileMode,
   saving,
@@ -515,10 +626,14 @@ function MemoryDrawer({
   onSelect,
   onLog,
   onImport,
+  onToggleBrain,
   onChangeStatus,
 }: {
   open: boolean;
   memories: LetheMemory[];
+  journalCount: number;
+  adviceCount: number;
+  brainEnabled: boolean;
   selectedId: string | null;
   profileMode: ProfileMode;
   saving: boolean;
@@ -526,6 +641,7 @@ function MemoryDrawer({
   onSelect: (id: string) => void;
   onLog: () => void;
   onImport: () => void;
+  onToggleBrain: () => void;
   onChangeStatus: (memory: LetheMemory, status: MemoryStatus) => void;
 }) {
   useEffect(() => {
@@ -536,14 +652,40 @@ function MemoryDrawer({
   }, [onClose, open]);
 
   if (!open) return null;
+  const activePatternCount = memories.filter(
+    (memory) => memory.status === "active" || memory.status === "contextualized",
+  ).length;
   return (
     <div className="drawer-layer" role="presentation" onMouseDown={onClose}>
-      <aside className="drawer drawer--memory" aria-label="Patterns" onMouseDown={(event) => event.stopPropagation()}>
+      <aside className="drawer drawer--memory" aria-label="Lethe brain" onMouseDown={(event) => event.stopPropagation()}>
         <div className="drawer__header">
-          <div><span>Working beliefs, not facts</span><h2>Patterns Lethe carries</h2></div>
-          <button aria-label="Close patterns" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
+          <div><span>Your context, with provenance</span><h2>Your Lethe brain</h2></div>
+          <button aria-label="Close brain" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
-        <p className="drawer-intro">These are lessons you approved from your life. Choose one only when you want a perspective check.</p>
+        <p className="drawer-intro">Your whole journal is available to search. For each question, Lethe recalls only a small set of relevant moments—not your whole diary.</p>
+
+        <button aria-checked={brainEnabled} className="brain-recall-toggle" onClick={onToggleBrain} role="switch" type="button">
+          <span className="brain-recall-toggle__icon"><Brain size={17} /></span>
+          <span><strong>Recall for Ask + reflections</strong><small>{brainEnabled ? "On for this session" : "Off for this session"}</small></span>
+          <span aria-hidden="true" className="brain-recall-toggle__switch"><span /></span>
+        </button>
+
+        <div className="brain-counts" aria-label="Brain contents">
+          <div><Feather size={16} /><span><strong>{journalCount}</strong><small>journal {journalCount === 1 ? "moment" : "moments"}</small></span></div>
+          <div><Waves size={16} /><span><strong>{activePatternCount}</strong><small>approved {activePatternCount === 1 ? "pattern" : "patterns"}</small></span></div>
+          <div><History size={16} /><span><strong>{adviceCount}</strong><small>past {adviceCount === 1 ? "answer" : "answers"}</small></span></div>
+        </div>
+
+        <div className="brain-layers">
+          <div><Feather size={14} /><span><strong>Journal moments</strong><small>Your original words · raw experience</small></span></div>
+          <div><Waves size={14} /><span><strong>Approved patterns</strong><small>Working lessons chosen by you</small></span></div>
+          <div><History size={14} /><span><strong>Past Lethe advice</strong><small>Used for continuity only, never as a fact</small></span></div>
+        </div>
+
+        <div className="brain-pattern-heading">
+          <span>Approved patterns</span>
+          <small>Choose one only for a perspective check.</small>
+        </div>
         <div className="memory-drawer-actions">
           <button onClick={onLog} type="button"><Plus size={17} /> Add to today</button>
           <button onClick={onImport} type="button"><FileUp size={17} /> Import context</button>
@@ -553,13 +695,15 @@ function MemoryDrawer({
           {memories.map((memory) => {
             const selected = memory.id === selectedId;
             const released = memory.status === "released";
+            const rewritten = memory.status === "rewritten";
+            const inactive = released || rewritten;
             return (
-              <article className={`${selected ? "memory-drawer-item--selected" : ""} ${released ? "memory-drawer-item--released" : ""}`} key={memory.id}>
-                <button aria-pressed={selected} disabled={released} onClick={() => onSelect(memory.id)} type="button">
+              <article className={`${selected ? "memory-drawer-item--selected" : ""} ${inactive ? "memory-drawer-item--released" : ""}`} key={memory.id}>
+                <button aria-pressed={selected} disabled={inactive} onClick={() => onSelect(memory.id)} type="button">
                   <span className="memory-radio"><span /></span>
                   <span>
                     <strong>{memory.claim}</strong>
-                    <small>{memory.kind} · {memory.temporalScope}</small>
+                    <small>{memory.kind} · {memory.temporalScope}{released ? " · set down" : rewritten ? " · superseded" : ""}</small>
                   </span>
                 </button>
                 {selected && (
@@ -780,6 +924,9 @@ function normaliseJournalEntry(row: Record<string, unknown>): JournalEntry {
   const reflection = row.reflection && typeof row.reflection === "object"
     ? row.reflection as JournalReflection
     : null;
+  const reflectionReceipt = row.reflectionReceipt && typeof row.reflectionReceipt === "object"
+    ? row.reflectionReceipt as BrainContextReceipt
+    : null;
   const memoryIds = Array.isArray(row.memoryIds)
     ? row.memoryIds.filter((id): id is string => typeof id === "string")
     : Array.isArray(row.memory_ids)
@@ -792,6 +939,7 @@ function normaliseJournalEntry(row: Record<string, unknown>): JournalEntry {
     content: typeof row.content === "string" ? row.content : typeof row.body === "string" ? row.body : "",
     sourceDate: typeof row.sourceDate === "string" ? row.sourceDate : typeof row.source_date === "string" ? row.source_date : localDateKey(),
     reflection,
+    reflectionReceipt,
     contentRevision: Number(row.contentRevision ?? row.content_revision ?? 1),
     reflectedRevision: row.reflectedRevision == null && row.reflected_revision == null ? null : Number(row.reflectedRevision ?? row.reflected_revision),
     memoryIds,
@@ -827,6 +975,7 @@ function sampleJournalEntries(): JournalEntry[] {
         evidence: [{ excerpt: "I kept thinking about it afterward.", observedAt: day, relationship: "supports" }],
       },
     },
+    reflectionReceipt: null,
     contentRevision: 1,
     reflectedRevision: 1,
     memoryIds: [],
@@ -848,10 +997,13 @@ export function LetheApp({ services }: { services: Services }) {
   const [draft, setDraft] = useState("");
   const [composerMode, setComposerMode] = useState<ComposerMode>("journal");
   const [contextEntryId, setContextEntryId] = useState<string | null>(null);
+  const [brainEnabled, setBrainEnabled] = useState(true);
   const [sending, setSending] = useState(false);
   const [reflectingIds, setReflectingIds] = useState<string[]>([]);
   const [promotingId, setPromotingId] = useState<string | null>(null);
   const [history, setHistory] = useState<CrossingHistoryItem[]>([]);
+  const [adviceHistory, setAdviceHistory] = useState<AdviceHistoryItem[]>([]);
+  const [brainStats, setBrainStats] = useState<BrainStats | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -889,9 +1041,12 @@ export function LetheApp({ services }: { services: Services }) {
     setLensId(null);
     setAdviceEntries([]);
     setHistory([]);
+    setAdviceHistory([]);
+    setBrainStats(null);
     setDraft("");
     setComposerMode("journal");
     setContextEntryId(null);
+    setBrainEnabled(true);
     setHistoryOpen(false);
     setMemoryOpen(false);
     setImportOpen(false);
@@ -1048,9 +1203,20 @@ export function LetheApp({ services }: { services: Services }) {
     if (!services.supabase || authStatus !== "signed_in" || !user) return;
     const requestEpoch = authEpoch.current;
     try {
-      const response = await fetch("/api/crossings", { cache: "no-store" });
-      const data = await response.json();
-      if (requestEpoch === authEpoch.current && response.ok && Array.isArray(data.crossings)) setHistory(data.crossings);
+      const [crossingResponse, adviceResponse, brainResponse] = await Promise.all([
+        fetch("/api/crossings", { cache: "no-store" }),
+        fetch("/api/advice", { cache: "no-store" }),
+        fetch("/api/brain", { cache: "no-store" }),
+      ]);
+      const [crossingData, adviceData, brainData] = await Promise.all([
+        crossingResponse.json(),
+        adviceResponse.json(),
+        brainResponse.json(),
+      ]);
+      if (requestEpoch !== authEpoch.current) return;
+      if (crossingResponse.ok && Array.isArray(crossingData.crossings)) setHistory(crossingData.crossings);
+      if (adviceResponse.ok && Array.isArray(adviceData.advice)) setAdviceHistory(adviceData.advice);
+      if (brainResponse.ok && brainData.brain) setBrainStats(brainData.brain as BrainStats);
     } catch {
       // Advice history is supplementary to the journal.
     }
@@ -1077,9 +1243,9 @@ export function LetheApp({ services }: { services: Services }) {
       setUserProfile(profileData.profile as UserProfile);
       setMemories(savedMemories);
       setJournalEntries(savedEntries);
-      setLensId((current) => savedMemories.some((memory: LetheMemory) => memory.id === current && memory.status !== "released")
+      setLensId((current) => savedMemories.some((memory: LetheMemory) => memory.id === current && (memory.status === "active" || memory.status === "contextualized"))
         ? current
-        : (savedMemories.find((memory: LetheMemory) => memory.reviewAt && memory.status !== "released") ?? savedMemories.find((memory: LetheMemory) => memory.status !== "released"))?.id ?? null);
+        : (savedMemories.find((memory: LetheMemory) => memory.reviewAt && (memory.status === "active" || memory.status === "contextualized")) ?? savedMemories.find((memory: LetheMemory) => memory.status === "active" || memory.status === "contextualized"))?.id ?? null);
       setProfileMode(savedEntries.length || savedMemories.length ? "live" : "empty");
       await refreshHistory();
       return true;
@@ -1105,9 +1271,15 @@ export function LetheApp({ services }: { services: Services }) {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [adviceEntries, composerMode]);
 
-  const activeMemories = useMemo(() => memories.filter((memory) => memory.status !== "released"), [memories]);
+  const activeMemories = useMemo(
+    () => memories.filter((memory) => memory.status === "active" || memory.status === "contextualized"),
+    [memories],
+  );
   const lensMemory = activeMemories.find((memory) => memory.id === lensId) ?? activeMemories[0] ?? null;
   const contextEntry = journalEntries.find((entry) => entry.id === contextEntryId) ?? null;
+  const brainJournalCount = brainStats?.journalMoments ?? journalEntries.length;
+  const brainPatternCount = brainStats?.approvedPatterns ?? activeMemories.length;
+  const brainAdviceCount = brainStats?.pastAdvice ?? adviceHistory.length;
   const aiReady = authStatus === "signed_in" && (aiConnection.status === "connected" || aiConnection.status === "api");
   const journalGroups = useMemo(() => {
     const groups = new Map<string, JournalEntry[]>();
@@ -1123,7 +1295,11 @@ export function LetheApp({ services }: { services: Services }) {
     if (!aiReady || reflectingIds.includes(entry.id)) return;
     setReflectingIds((current) => [...current, entry.id]);
     try {
-      const response = await fetch(`/api/journal/${entry.id}/reflect`, { method: "POST" });
+      const response = await fetch(`/api/journal/${entry.id}/reflect`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ useBrain: brainEnabled }),
+      });
       const data = await response.json();
       if (!response.ok || !data.entry) {
         if (data.code === "codex_auth_required" || data.code === "codex_gateway_offline") setAiOpen(true);
@@ -1158,6 +1334,9 @@ export function LetheApp({ services }: { services: Services }) {
       if (!response.ok || !data.entry) throw new Error(data.error || "This entry could not be saved");
       const saved = normaliseJournalEntry(data.entry as Record<string, unknown>);
       setJournalEntries((current) => [saved, ...current]);
+      setBrainStats((current) => current
+        ? { ...current, journalMoments: current.journalMoments + 1 }
+        : current);
       setDraft("");
       if (!userProfile?.onboardingCompleted) {
         void fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ onboardingCompleted: true }) });
@@ -1207,9 +1386,20 @@ export function LetheApp({ services }: { services: Services }) {
       setAiOpen(true);
       return;
     }
-    const journalContext = contextEntry?.content ?? null;
+    const pinnedSourceId = contextEntry?.id ?? null;
+    const useBrain = brainEnabled;
     const entryId = crypto.randomUUID();
-    setAdviceEntries((current) => [...current, { id: entryId, kind: "advice", question, journalContext, status: "loading", recommendation: null, createdAt: new Date().toISOString() }]);
+    setAdviceEntries((current) => [...current, {
+      id: entryId,
+      kind: "advice",
+      question,
+      pinnedSourceId,
+      brainEnabled: useBrain,
+      status: "loading",
+      recommendation: null,
+      receipt: null,
+      createdAt: new Date().toISOString(),
+    }]);
     setDraft("");
     setContextEntryId(null);
     setSending(true);
@@ -1217,14 +1407,31 @@ export function LetheApp({ services }: { services: Services }) {
       const response = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, memories: activeMemories, journalContext }),
+        body: JSON.stringify({
+          question,
+          pinnedSourceIds: pinnedSourceId ? [pinnedSourceId] : [],
+          useBrain,
+        }),
       });
       const data = await response.json();
       if (!response.ok || !data.recommendation) {
         if (data.code === "codex_auth_required" || data.code === "codex_gateway_offline") setAiOpen(true);
         throw new Error(data.error || "The perspective could not finish");
       }
-      setAdviceEntries((current) => current.map((item) => item.id === entryId ? { ...item, status: "complete", recommendation: data.recommendation } as ChatEntry : item));
+      const receipt = (data.receipt ?? {
+        enabled: useBrain,
+        version: 1,
+        items: [],
+      }) as BrainContextReceipt;
+      setAdviceEntries((current) => current.map((item) => item.id === entryId ? {
+        ...item,
+        status: "complete",
+        recommendation: data.recommendation as BrainRecommendation,
+        receipt,
+        recommendationId: typeof data.recommendationId === "string" ? data.recommendationId : null,
+        persisted: data.persisted === true,
+      } as ChatEntry : item));
+      if (data.persisted === true) void refreshHistory();
     } catch (error) {
       const message = error instanceof Error ? error.message : "The perspective could not finish";
       setAdviceEntries((current) => current.map((item) => item.id === entryId ? { ...item, status: "error", error: message } as ChatEntry : item));
@@ -1353,6 +1560,24 @@ export function LetheApp({ services }: { services: Services }) {
     setHistoryOpen(false);
   };
 
+  const openAdviceHistoryItem = (item: AdviceHistoryItem) => {
+    setAdviceEntries([{
+      id: item.id,
+      kind: "advice",
+      question: item.question,
+      pinnedSourceId: null,
+      brainEnabled: item.receipt.enabled,
+      status: "complete",
+      recommendation: item.recommendation,
+      receipt: item.receipt,
+      recommendationId: item.id,
+      persisted: true,
+      createdAt: item.createdAt,
+    }]);
+    setComposerMode("ask");
+    setHistoryOpen(false);
+  };
+
   const enterPreview = () => {
     setPreviewMode(true);
     setJournalEntries(sampleJournalEntries());
@@ -1360,6 +1585,8 @@ export function LetheApp({ services }: { services: Services }) {
     setLensId(demoMemories[0].id);
     setProfileMode("example");
     setHistory([]);
+    setAdviceHistory([]);
+    setBrainStats(null);
     setAdviceEntries([]);
     setComposerMode("journal");
     setAiConnection({ connected: false, status: "unavailable" });
@@ -1431,7 +1658,7 @@ export function LetheApp({ services }: { services: Services }) {
           <button className="journal-brand" onClick={openJournal} type="button"><AssistantMark /><span><strong>Lethe</strong><small>A private journal for noticing what shapes you</small></span></button>
         </div>
         <div className="journal-header__right">
-          <button className="patterns-button" onClick={() => setMemoryOpen(true)} type="button"><Waves size={16} /><span>Patterns</span><small>{activeMemories.length}</small></button>
+          <button aria-label={`Open Lethe brain with ${brainJournalCount} journal moments and ${brainPatternCount} approved patterns`} className="patterns-button" onClick={() => setMemoryOpen(true)} type="button"><Brain size={16} /><span>Brain</span><small>{brainJournalCount + brainPatternCount}</small></button>
           <button aria-label={user ? "Open your account" : "Sign in"} className="account-button" onClick={() => user ? setAccountOpen(true) : setPreviewMode(false)} type="button">{user ? accountInitial : <UserRound size={17} />}</button>
         </div>
       </header>
@@ -1454,11 +1681,24 @@ export function LetheApp({ services }: { services: Services }) {
 
               <div className="capture-heading">
                 <strong>{composerMode === "journal" ? "What happened?" : "What would you like perspective on?"}</strong>
-                <span>{composerMode === "journal" ? "A few honest lines are enough." : "You’ll get a clear suggestion, not a conversation to manage."}</span>
+                <span>{composerMode === "journal" ? "A few honest lines are enough." : "You’ll get a clear suggestion grounded in the parts of your life that matter here."}</span>
               </div>
 
+              {composerMode === "ask" && (
+                <div className={`brain-search-note ${brainEnabled ? "brain-search-note--on" : "brain-search-note--off"}`}>
+                  <span className="brain-search-note__icon"><Brain size={16} /></span>
+                  <span>
+                    <strong>{brainEnabled ? "Brain on" : "Brain off"}</strong>
+                    <small>{brainEnabled
+                      ? "Your whole journal is searchable. Only a few relevant moments will be recalled for this question."
+                      : contextEntry ? "Lethe will use only the journal moment you pinned." : "Lethe will answer without searching your journal."}</small>
+                  </span>
+                  <button aria-pressed={brainEnabled} onClick={() => setBrainEnabled((enabled) => !enabled)} type="button">{brainEnabled ? "Turn off" : "Turn on"}</button>
+                </div>
+              )}
+
               {composerMode === "ask" && contextEntry && (
-                <div className="journal-context-chip"><Feather size={14} /><span>Using your entry from {formatRelativeDate(contextEntry.createdAt)}</span><button aria-label="Remove journal context" onClick={() => setContextEntryId(null)} type="button"><X size={15} /></button></div>
+                <div className="journal-context-chip"><Feather size={14} /><span>Pinned: your entry from {formatRelativeDate(contextEntry.createdAt)}</span><button aria-label="Remove pinned journal moment" onClick={() => setContextEntryId(null)} type="button"><X size={15} /></button></div>
               )}
 
               <textarea
@@ -1486,16 +1726,22 @@ export function LetheApp({ services }: { services: Services }) {
                 <div>
                   {composerMode === "journal" ? (
                     <button className="capture-secondary" onClick={openImport} type="button"><FileUp size={15} /> Import an old note</button>
-                  ) : activeMemories.length > 0 ? (
-                    <button className="capture-secondary" onClick={() => setMemoryOpen(true)} type="button"><Waves size={15} /> {activeMemories.length} approved {activeMemories.length === 1 ? "pattern" : "patterns"}</button>
-                  ) : <span className="capture-footnote">No pattern is required to ask.</span>}
+                  ) : (
+                    <button className="capture-secondary" onClick={() => setMemoryOpen(true)} type="button"><Brain size={15} /> Brain {brainEnabled ? "on" : "off"}</button>
+                  )}
                 </div>
                 <button className="capture-submit" disabled={!draft.trim() || sending || profileMode === "connecting"} onClick={submitComposer} type="button">
                   {sending ? <RefreshCw className="spin" size={17} /> : composerMode === "journal" ? <Feather size={17} /> : <ArrowUp size={17} />}
                   {!user ? "Sign in to continue" : composerMode === "journal" ? aiReady ? "Save & reflect" : "Save entry" : "Get perspective"}
                 </button>
               </div>
-              <p className="capture-privacy"><ShieldCheck size={14} /> {composerMode === "journal" ? "Your entry stays private. It becomes a pattern only if you approve it." : "Lethe treats your journal and patterns as context, not unquestionable truth."}</p>
+              <p className="capture-privacy"><ShieldCheck size={14} /> {composerMode === "journal"
+                ? brainEnabled
+                  ? "Your entry stays private. Reflection may recall relevant moments; nothing becomes a pattern unless you approve it."
+                  : "Your entry stays private. Reflection will use this entry only."
+                : brainEnabled
+                  ? "Lethe searches your private journal, then sends only the relevant recalled moments with this question."
+                  : "Automatic journal recall is off for this question."}</p>
             </section>
 
             {previewMode && <div className="preview-banner"><BookOpen size={16} /><span>This is a sample journal. Sign in when you’re ready to make it yours.</span><button onClick={() => setPreviewMode(false)} type="button">Sign in</button></div>}
@@ -1541,8 +1787,8 @@ export function LetheApp({ services }: { services: Services }) {
         </div>
       </main>
 
-      <HistoryDrawer history={history} onClose={() => setHistoryOpen(false)} onNewChat={startNewAsk} onSelect={openHistoryItem} open={historyOpen} />
-      <MemoryDrawer memories={memories} onChangeStatus={persistMemoryChange} onClose={() => setMemoryOpen(false)} onImport={openImport} onLog={openJournal} onSelect={setLensId} open={memoryOpen} profileMode={profileMode} saving={memorySaving} selectedId={lensMemory?.id ?? null} />
+      <HistoryDrawer advice={adviceHistory} history={history} onClose={() => setHistoryOpen(false)} onNewChat={startNewAsk} onSelect={openHistoryItem} onSelectAdvice={openAdviceHistoryItem} open={historyOpen} />
+      <BrainDrawer adviceCount={brainAdviceCount} brainEnabled={brainEnabled} journalCount={brainJournalCount} memories={memories} onChangeStatus={persistMemoryChange} onClose={() => setMemoryOpen(false)} onImport={openImport} onLog={openJournal} onSelect={setLensId} onToggleBrain={() => setBrainEnabled((enabled) => !enabled)} open={memoryOpen} profileMode={profileMode} saving={memorySaving} selectedId={lensMemory?.id ?? null} />
       <ImportDialog aiReady={aiReady} busy={importing} draft={importDraft} key={importDraft ? "review" : "paste"} onBack={() => setImportDraft(null)} onClose={() => { setImportOpen(false); setImportDraft(null); }} onExtract={extractConversation} onSave={saveImportedMemories} open={importOpen} />
       <AiConnectionDialog busy={aiBusy} connection={aiConnection} deviceLogin={deviceLogin} onClose={() => setAiOpen(false)} onConnect={() => void startChatGptLogin()} onDisconnect={() => void disconnectChatGpt()} open={aiOpen} services={services} />
       {user && <AccountDialog aiConnected={aiConnection.status === "connected"} aiLabel={aiLabel} busy={accountBusy} displayName={displayName} memoryCount={activeMemories.length} onClose={() => setAccountOpen(false)} onOpenAi={() => { setAccountOpen(false); setAiOpen(true); }} onSaveName={saveDisplayName} onSignOut={signOut} open={accountOpen} user={user} />}

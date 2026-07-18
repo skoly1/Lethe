@@ -127,6 +127,7 @@ test("generate validates structured input and output", async (t) => {
   t.after(() => server.close());
   const base = await start(server);
   const outputSchema = {
+    $schema: "http://json-schema.org/draft-07/schema#",
     type: "object",
     properties: { answer: { type: "string" } },
     required: ["answer"],
@@ -150,6 +151,33 @@ test("generate validates structured input and output", async (t) => {
   assert.equal(calls[0][0], "generate");
   assert.equal(calls[0][1], SESSION);
   assert.equal(calls[0][2].instructions, "Be concise.");
+  assert.deepEqual(calls[0][2].outputSchema, outputSchema);
+});
+
+test("generate accepts Zod's draft 2020-12 output schema", async (t) => {
+  const { calls, server } = fixture();
+  t.after(() => server.close());
+  const base = await start(server);
+  const outputSchema = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    properties: { answer: { type: "string" } },
+    required: ["answer"],
+    additionalProperties: false,
+  };
+  const response = await fetch(`${base}/v1/generate`, {
+    method: "POST",
+    headers: headers({ "content-type": "application/json" }),
+    body: JSON.stringify({
+      instructions: "Be concise.",
+      input: "Help me decide.",
+      outputSchema,
+    }),
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { output: { answer: "safe" } });
+  assert.equal(calls[0][0], "generate");
   assert.deepEqual(calls[0][2].outputSchema, outputSchema);
 });
 

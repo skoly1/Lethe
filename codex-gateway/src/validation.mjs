@@ -1,12 +1,28 @@
 import Ajv from "ajv";
+import Ajv2020 from "ajv/dist/2020.js";
 
 import { GatewayError } from "./errors.mjs";
 
-const ajv = new Ajv({
+const ajvDraft7 = new Ajv({
   allErrors: false,
   strict: false,
   validateFormats: false,
 });
+
+const ajvDraft2020 = new Ajv2020({
+  allErrors: false,
+  strict: false,
+  validateFormats: false,
+});
+
+const DRAFT_2020_SCHEMA = /^https?:\/\/json-schema\.org\/draft\/2020-12\/schema#?$/;
+
+function validatorForSchema(schema) {
+  return typeof schema.$schema === "string" &&
+    DRAFT_2020_SCHEMA.test(schema.$schema)
+    ? ajvDraft2020
+    : ajvDraft7;
+}
 
 function assertPlainObject(value, message) {
   if (
@@ -74,7 +90,7 @@ export function parseGenerateRequest(value) {
 
   let validate;
   try {
-    validate = ajv.compile(value.outputSchema);
+    validate = validatorForSchema(value.outputSchema).compile(value.outputSchema);
   } catch {
     throw new GatewayError(
       400,

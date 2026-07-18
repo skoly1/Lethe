@@ -9,6 +9,7 @@ import {
 import type { LetheMemory, Recommendation } from "@/lib/lethe/types";
 import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import type { Json } from "@/lib/supabase/database.types";
 
 export const runtime = "nodejs";
 
@@ -25,60 +26,12 @@ async function persistCrossing(
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return;
 
-    const saveRecommendation = async (
-      recommendation: Recommendation,
-      variant: "mnemosyne" | "lethe",
-    ) => {
-      const { data, error } = await supabase
-        .from("recommendations")
-        .insert({
-          user_id: auth.user.id,
-          question,
-          profile_variant: variant,
-          title: recommendation.title,
-          answer: recommendation.recommendation,
-          summary: recommendation.summary,
-          next_steps: recommendation.nextSteps,
-          uncertainties: recommendation.uncertainties,
-        })
-        .select("id")
-        .single();
-      if (error) throw error;
-
-      const influences = recommendation.influences.filter((item) =>
-        uuidPattern.test(item.memoryId),
-      );
-      if (influences.length) {
-        const { error: influenceError } = await supabase
-          .from("recommendation_influences")
-          .insert(
-            influences.map((item) => ({
-              user_id: auth.user!.id,
-              recommendation_id: data.id,
-              memory_id: item.memoryId,
-              direction: item.direction,
-              importance: item.importance,
-              explanation: item.explanation,
-            })),
-          );
-        if (influenceError) throw influenceError;
-      }
-      return data.id as string;
-    };
-
-    const [keptId, releasedId] = await Promise.all([
-      saveRecommendation(result.kept, "mnemosyne"),
-      saveRecommendation(result.released, "lethe"),
-    ]);
-
-    const { error } = await supabase.from("crossings").insert({
-      user_id: auth.user.id,
-      question,
-      kept_recommendation_id: keptId,
-      released_recommendation_id: releasedId,
-      released_memory_ids: releasedMemoryIds.filter((id) => uuidPattern.test(id)),
-      sensitivity_score: Number(result.receipt.sensitivityScore || 0),
-      comparison: result.receipt,
+    const { error } = await supabase.rpc("record_crossing", {
+      p_question: question,
+      p_kept: result.kept as unknown as Json,
+      p_released: result.released as unknown as Json,
+      p_receipt: result.receipt as Json,
+      p_released_memory_ids: releasedMemoryIds.filter((id) => uuidPattern.test(id)),
     });
     if (error) throw error;
   } catch (error) {

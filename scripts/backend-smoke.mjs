@@ -1,0 +1,201 @@
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!url || !publishableKey) {
+  throw new Error("Supabase environment variables are missing.");
+}
+
+const supabase = createClient(url, publishableKey, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
+
+const { data: auth, error: authError } = await supabase.auth.signInAnonymously();
+if (authError || !auth.user) {
+  throw new Error(
+    `Anonymous authentication failed: ${authError?.message}. Enable Authentication > Providers > Anonymous Sign-Ins in the Supabase dashboard.`,
+  );
+}
+
+const userId = auth.user.id;
+let sourceId;
+let memoryId;
+let crossingId;
+let recommendationIds = [];
+
+try {
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("id, display_name")
+    .eq("id", userId)
+    .single();
+  if (profileError || profile.id !== userId) {
+    throw new Error(`Profile trigger failed: ${profileError?.message}`);
+  }
+
+  const { data: imported, error: importError } = await supabase
+    .rpc("import_memory_batch", {
+      p_source: {
+        title: "Backend smoke test",
+        sourceType: "test",
+        sourceDate: null,
+      },
+      p_memories: [
+        {
+          claim: "I protect time for deep work.",
+          detail: "Temporary backend verification record.",
+          kind: "preference",
+          temporalScope: "enduring",
+          confidence: 0.88,
+          firstSeenAt: null,
+          lastConfirmedAt: null,
+          reviewAt: null,
+          context: null,
+          evidence: [
+            {
+              relationship: "supports",
+              excerpt: "Quiet mornings are when I make real progress.",
+              observedAt: null,
+            },
+          ],
+        },
+      ],
+    })
+    .single();
+  if (importError) throw new Error(`Transactional import failed: ${importError.message}`);
+  sourceId = imported.source_id;
+  memoryId = imported.memory_ids[0];
+
+  const { data: memory, error: memoryError } = await supabase
+    .from("memories")
+    .select("*")
+    .eq("id", memoryId)
+    .single();
+  if (memoryError) throw new Error(`Imported memory read failed: ${memoryError.message}`);
+
+  const { data: updated, error: updateError } = await supabase
+    .rpc("update_memory_with_event", {
+      p_memory_id: memoryId,
+      p_status: "contextualized",
+      p_claim: null,
+      p_context: "Prefer mornings, not isolation.",
+      p_context_is_set: true,
+    });
+  if (updateError || updated.updated_at === memory.updated_at) {
+    throw new Error(`Transactional memory update failed: ${updateError?.message}`);
+  }
+
+  const { data: events, error: eventError } = await supabase
+    .from("memory_events")
+    .select("id, action")
+    .eq("memory_id", memoryId)
+    .order("created_at", { ascending: true });
+  if (eventError || events.length !== 2) {
+    throw new Error(`Atomic receipt creation failed: ${eventError?.message}`);
+  }
+
+  const { error: immutableError } = await supabase
+    .from("memory_events")
+    .update({ action: "released" })
+    .eq("id", events[0].id);
+  if (!immutableError) throw new Error("Receipt immutability check unexpectedly succeeded.");
+
+  const recommendation = {
+    title: "Protect a pilot window",
+    recommendation: "Run a short, reversible pilot.",
+    summary: "Use the current evidence without treating it as identity.",
+    nextSteps: ["Time-box the pilot", "Review the result"],
+    uncertainties: ["The preference may be situational"],
+    influences: [
+      {
+        memoryId,
+        direction: "toward",
+        importance: 0.8,
+        explanation: "The memory favors focused work.",
+      },
+    ],
+  };
+  const question = `Backend smoke crossing ${randomUUID()}`;
+  const { data: savedCrossingId, error: crossingError } = await supabase.rpc(
+    "record_crossing",
+    {
+      p_question: question,
+      p_kept: recommendation,
+      p_released: {
+        ...recommendation,
+        title: "Reconsider the pilot window",
+        influences: [],
+      },
+      p_receipt: {
+        summary: "The framing changed.",
+        sensitivityScore: 54,
+        changedDimensions: ["timing"],
+        divergence: "Moderate",
+        caveat: "This is a reversible counterfactual.",
+      },
+      p_released_memory_ids: [memoryId],
+    },
+  );
+  if (crossingError || !savedCrossingId) {
+    throw new Error(`Transactional crossing failed: ${crossingError?.message}`);
+  }
+  crossingId = savedCrossingId;
+
+  const { data: crossing, error: crossingReadError } = await supabase
+    .from("crossings")
+    .select("kept_recommendation_id, released_recommendation_id")
+    .eq("id", crossingId)
+    .single();
+  if (crossingReadError) {
+    throw new Error(`Crossing receipt read failed: ${crossingReadError.message}`);
+  }
+  recommendationIds = [
+    crossing.kept_recommendation_id,
+    crossing.released_recommendation_id,
+  ].filter(Boolean);
+
+  const { error: isolationError } = await supabase.from("memories").insert({
+    user_id: randomUUID(),
+    claim: "This write must be rejected.",
+    detail: "RLS isolation check.",
+    kind: "context",
+  });
+  if (!isolationError) throw new Error("RLS isolation check unexpectedly succeeded.");
+
+  const { data: loaded, error: loadError } = await supabase
+    .from("memories")
+    .select("id, status, memory_evidence(id, sources(title))")
+    .eq("id", memoryId)
+    .single();
+  if (loadError || loaded.memory_evidence.length !== 1) {
+    throw new Error(`Relational memory read failed: ${loadError?.message}`);
+  }
+
+  process.stdout.write(
+    `${JSON.stringify({
+      ok: true,
+      userId,
+      checks: [
+        "anonymous_auth",
+        "profile_trigger",
+        "transactional_import",
+        "transactional_memory_update",
+        "transactional_crossing",
+        "updated_at_trigger",
+        "relational_evidence",
+        "immutable_receipt",
+        "rls_isolation",
+      ],
+    })}\n`,
+  );
+} finally {
+  if (crossingId) await supabase.from("crossings").delete().eq("id", crossingId);
+  if (recommendationIds.length) {
+    await supabase.from("recommendations").delete().in("id", recommendationIds);
+  }
+  if (memoryId) await supabase.from("memories").delete().eq("id", memoryId);
+  if (sourceId) await supabase.from("sources").delete().eq("id", sourceId);
+  await supabase.auth.signOut();
+}

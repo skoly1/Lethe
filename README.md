@@ -42,6 +42,25 @@ receipt. The prompts, schemas and provenance rules are shared across providers.
 See [`docs/submission/devpost.md`](docs/submission/devpost.md) for the complete
 submission copy, testing notes and demo-video script.
 
+## Submission media
+
+The Devpost gallery screenshots, YouTube cover and finished narrated demo are
+in [`docs/submission`](docs/submission). They use the deterministic sample
+journal, so no real account or private journal data appears in the submission.
+
+The 2:15 demo is built with Remotion at 1920 × 1080 and 30 fps. Its editable
+source and render instructions live in [`video`](video):
+
+```bash
+cd video
+npm install
+npm run render
+```
+
+The rendered MP4 is intentionally excluded from Git because it is a generated
+17 MB upload artifact. The source, narration, screenshots and cover remain
+versioned and reproducible.
+
 ## What makes Lethe different
 
 Most AI chats remember a thread. Lethe remembers a person—with consent.

@@ -45,3 +45,11 @@ next-env.d.ts
 /outputs/
 /work/
 /supabase/.temp/
+
+# submission render outputs
+/docs/submission/*.mp4
+/docs/submission/media/video-scene-*.png
+/docs/submission/media/video-final-frame.png
+/video/node_modules/
+/video/public/identity.jpg
+/video/public/*.aiff

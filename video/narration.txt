@@ -1,0 +1,17 @@
+Recently, I had been reading Greek mythology and wanted to build something genuinely useful inspired by one of its gods. Lethe immediately stood out. Its purpose made me wonder: what if forgetting did not mean erasing the past, but releasing the parts that no longer need to control us?
+
+That became Lethe, a private AI journal for becoming. It is designed as a companion for everyday life: a place to log real moments, learn from them, avoid repeating the same mistakes, and improve over time.
+
+When I journal, Lethe looks away. The moment stays in my own Supabase project. A reflection can surface what may matter, suggest a small experiment, and offer a possible pattern. Nothing becomes part of my lasting profile unless I explicitly choose to keep it.
+
+When I ask Lethe for help, she turns to listen. This is not a collection of disconnected chat threads. The Brain selects a small, bounded context pack from relevant journal moments, approved patterns, and previous advice. Every answer includes a receipt showing exactly what was recalled, what was only considered, and which model shaped the response.
+
+Lethe also supports a perspective check inspired by Mnemosyne, the goddess of memory. One answer remembers the chosen pattern. The other temporarily releases it. Comparing them makes it visible when an old belief is steering a new decision, without deleting the original lesson.
+
+The project is local-first and open source. Journal data belongs to the user in their Supabase project. ChatGPT authentication stays inside a loopback-only Codex companion, never in browser JavaScript or the database.
+
+I used Codex for literally every stage, starting from a blank folder: mythology research, product design, frontend and backend implementation, Supabase policies, the Brain, Lethe's personality and animations, debugging, and complete Playwright user journeys. Codex made it possible to move continuously from an idea, to a working feature, to verification.
+
+Both live AI paths default to GPT-5.6, through either the OpenAI Responses API or Codex app-server. The selected model is recorded with each answer for provenance.
+
+Lethe gives people the right to keep the lesson, and outgrow the memory.

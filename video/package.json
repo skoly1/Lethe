@@ -1,0 +1,24 @@
+{
+  "name": "lethe-build-week-video",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts LetheBuildWeek ../docs/submission/lethe-build-week.mp4 --codec h264 --audio-codec aac",
+    "still": "remotion still src/index.ts LetheBuildWeek ../docs/submission/media/video-cover.png --frame 45"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.493",
+    "@remotion/media": "4.0.493",
+    "@remotion/transitions": "4.0.493",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "remotion": "4.0.493"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3"
+  }
+}

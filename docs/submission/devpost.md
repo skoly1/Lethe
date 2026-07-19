@@ -29,11 +29,16 @@ the recommended 3:2 ratio.
 ```markdown
 ## Inspiration
 
-AI assistants increasingly remember us, but their memory is usually invisible:
-people cannot tell what was retained, why it affected an answer, or how to
-outgrow an old version of themselves. The Greek river Lethe represented a more
-interesting design question than “build another journal chatbot”: can an AI
-help someone release a burden without erasing the fact or lesson?
+I had recently been reading Greek mythology and wanted to create something
+genuinely useful inspired by one of its gods. While exploring different myths,
+Lethe's purpose immediately excited me: forgetting did not have to mean losing
+everything; it could mean releasing what no longer needs to control you.
+
+That became the idea for Lethe. I imagined an app anyone could use to log the
+moments of everyday life, learn from them, avoid repeating the same mistakes
+and gradually improve—with a thoughtful companion that can stay with them for
+years. The goal was not another diary or isolated chatbot, but a private place
+where memory helps someone become who they want to be.
 
 ## What it does
 
@@ -57,11 +62,19 @@ asks what happened, without streaks, overdue counters or shame mechanics.
 
 ## How we built it
 
-Lethe uses React, TypeScript and a Next-compatible App Router. Supabase provides
-email authentication, Postgres persistence and Row Level Security. Journal
-saves, reflections, recommendations and follow-up resolutions use transactional
-database functions and client operation IDs, so retries return the canonical
-result rather than duplicating private data.
+I used Codex for literally every stage of the project, starting from a blank
+folder: exploring the mythology, shaping the product, planning the experience,
+writing the frontend and backend, building the Supabase schema and policies,
+debugging the local ChatGPT connection, refining Lethe's personality and
+testing complete user journeys with Playwright. Building this way was an
+excellent experience because I could move continuously from an idea, to a
+working feature, to verification without breaking the creative flow.
+
+Under the hood, Lethe uses React, TypeScript and a Next-compatible App Router.
+Supabase provides email authentication, Postgres persistence and Row Level
+Security. Journal saves, reflections, recommendations and follow-up resolutions
+use transactional database functions and client operation IDs, so retries
+return the canonical result rather than duplicating private data.
 
 Both AI paths default to the GPT-5.6 family alias. API-key users call GPT-5.6
 through the OpenAI Responses API with Structured Outputs. ChatGPT subscribers
@@ -91,10 +104,17 @@ model.
 
 ## Challenges
 
-The hardest challenge was making whole-person memory useful without making it
-creepy. Relevance had to be bounded, inspectable and revocable. A second
-challenge was reliability: an AI request can time out after the database has
-committed, so every important write needed idempotent operation IDs and
+The hardest creative challenge was bringing the personality of Lethe into the
+product without turning her into excessive mythological roleplay. She needed to
+feel calm, private and present: looking away while someone journals, turning to
+listen when asked, and speaking with the restraint of a companion rather than a
+generic assistant. Codex helped research that balance and turn it into the
+visual design, animation and agent voice.
+
+The hardest trust challenge was making whole-person memory useful without
+making it creepy. Relevance had to be bounded, inspectable and revocable. A
+second challenge was reliability: an AI request can time out after the database
+has committed, so every important write needed idempotent operation IDs and
 transactional replay. The local ChatGPT connection added a third security
 boundary because OAuth material could not enter browser JavaScript, Supabase or
 application logs.
@@ -154,11 +174,30 @@ Cloudflare Workers
 
 **Repository URL**
 
-`[REQUIRED: public GitHub repository URL]`
+`https://github.com/skoly1/Lethe`
 
 **Public video URL**
 
-`[REQUIRED: public YouTube URL under three minutes]`
+Upload [`lethe-build-week.mp4`](lethe-build-week.mp4) to YouTube as public or
+unlisted, then paste the resulting URL into Devpost. The finished demo is
+2:15, 1920 × 1080, and includes narrated product, architecture, Codex and
+GPT-5.6 sections.
+
+## Project media
+
+The three gallery images are privacy-safe sample-journal captures in the
+recommended 3:2 ratio:
+
+1. [`media/01-journal.png`](media/01-journal.png) — Lethe looks away while the
+   user records a moment.
+2. [`media/02-ask-lethe.png`](media/02-ask-lethe.png) — Lethe turns to listen
+   while Brain recall is enabled.
+3. [`media/03-recall.png`](media/03-recall.png) — the user can inspect and
+   control what Lethe may remember.
+
+Use [`media/video-cover.png`](media/video-cover.png) as the YouTube thumbnail.
+The Remotion source and reproducible render instructions live in
+[`../../video/README.md`](../../video/README.md).
 
 **Judge instructions**
 
@@ -183,10 +222,9 @@ The project was validated on macOS with Node.js 22.20. `npm run doctor` checks
 the local configuration, Supabase reachability and Codex companion health.
 ```
 
-## Three-minute demo script
+## Demo script
 
-Keep the final recording between 2:35 and 2:55. Use spoken narration and no
-copyrighted music.
+The rendered version is 2:15, with spoken narration and no copyrighted music.
 
 ### 0:00–0:18 — The problem
 

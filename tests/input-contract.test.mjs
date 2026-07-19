@@ -11,17 +11,44 @@ import {
   RecommendRequestSchema,
 } from "../lib/lethe/schemas.ts";
 
+const REQUEST_ID = "11111111-1111-4111-8111-111111111111";
+
 test("client and API share one minimum length for Lethe questions", () => {
   assert.equal(LETHE_QUESTION_MIN_LENGTH, 8);
   assert.equal(
     RecommendRequestSchema.safeParse({
+      requestId: REQUEST_ID,
       question: "x".repeat(LETHE_QUESTION_MIN_LENGTH - 1),
     }).success,
     false,
   );
   assert.equal(
     RecommendRequestSchema.safeParse({
+      requestId: REQUEST_ID,
       question: "x".repeat(LETHE_QUESTION_MIN_LENGTH),
+    }).success,
+    true,
+  );
+});
+
+test("recommendation retries require a UUID operation id", () => {
+  assert.equal(
+    RecommendRequestSchema.safeParse({
+      question: "What should I try next?",
+    }).success,
+    false,
+  );
+  assert.equal(
+    RecommendRequestSchema.safeParse({
+      requestId: "not-a-uuid",
+      question: "What should I try next?",
+    }).success,
+    false,
+  );
+  assert.equal(
+    RecommendRequestSchema.safeParse({
+      requestId: REQUEST_ID,
+      question: "What should I try next?",
     }).success,
     true,
   );

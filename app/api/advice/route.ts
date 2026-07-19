@@ -9,8 +9,14 @@ import { getVerifiedSupabaseUser } from "@/lib/supabase/auth";
 
 export const runtime = "nodejs";
 
+const PRIVATE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+  Vary: "Cookie",
+};
+
 type AdviceRow = {
   id: string;
+  client_request_id: string | null;
   brain_enabled: boolean;
   question: string;
   title: string;
@@ -18,6 +24,9 @@ type AdviceRow = {
   summary: string;
   next_steps: Json;
   uncertainties: Json;
+  ai_provider: string;
+  ai_model: string | null;
+  persona_version: string | null;
   created_at: string;
   recommendation_influences: Array<{
     memory_id: string;
@@ -105,6 +114,7 @@ function historyItem(row: AdviceRow) {
         occurredAt: item.occurred_at,
         selectionReason: item.selection_reason,
         sourceRevision: item.source_revision,
+        used: item.used,
         effect: item.effect,
         explanation: item.explanation,
       }];
@@ -117,9 +127,16 @@ function historyItem(row: AdviceRow) {
     receipt: {
       enabled: row.brain_enabled,
       version: 1,
+      personaVersion: row.persona_version ?? undefined,
       items: contextItems,
     } satisfies BrainContextReceipt,
     createdAt: row.created_at,
+    requestId: row.client_request_id,
+    generation: {
+      provider: row.ai_provider,
+      model: row.ai_model ?? "unknown",
+      personaVersion: row.persona_version ?? "unknown",
+    },
     persisted: true,
   };
 }
@@ -129,13 +146,13 @@ export async function GET() {
   if (!auth.ok) {
     return NextResponse.json(
       { error: auth.message, code: auth.code },
-      { status: auth.status, headers: { "Cache-Control": "no-store" } },
+      { status: auth.status, headers: PRIVATE_HEADERS },
     );
   }
 
   const { data, error } = await auth.supabase
     .from("recommendations")
-    .select("id, brain_enabled, question, title, answer, summary, next_steps, uncertainties, created_at, recommendation_influences(memory_id, direction, importance, explanation), recommendation_context_items!recommendation_context_items_recommendation_id_user_id_fkey(item_type, source_id, memory_id, prior_recommendation_id, snapshot_title, snapshot_excerpt, occurred_at, selection_reason, source_revision, used, effect, importance, explanation, position)")
+    .select("id, client_request_id, brain_enabled, question, title, answer, summary, next_steps, uncertainties, ai_provider, ai_model, persona_version, created_at, recommendation_influences(memory_id, direction, importance, explanation), recommendation_context_items!recommendation_context_items_recommendation_id_user_id_fkey(item_type, source_id, memory_id, prior_recommendation_id, snapshot_title, snapshot_excerpt, occurred_at, selection_reason, source_revision, used, effect, importance, explanation, position)")
     .eq("user_id", auth.user.id)
     .eq("profile_variant", "baseline")
     .order("created_at", { ascending: false })
@@ -144,13 +161,13 @@ export async function GET() {
   if (error) {
     console.error("Brain advice history lookup failed", error);
     return NextResponse.json(
-      { error: "Past advice could not be loaded." },
-      { status: 500, headers: { "Cache-Control": "no-store" } },
+      { error: "Past advice could not be loaded.", code: "advice_history_load_failed" },
+      { status: 500, headers: PRIVATE_HEADERS },
     );
   }
 
   return NextResponse.json(
     { advice: (data ?? []).map((row) => historyItem(row as unknown as AdviceRow)) },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: PRIVATE_HEADERS },
   );
 }

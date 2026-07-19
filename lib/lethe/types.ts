@@ -94,6 +94,7 @@ export type BrainReceiptItem = {
   occurredAt: string | null;
   selectionReason: BrainSelectionReason;
   sourceRevision: number | null;
+  used: boolean;
   effect: BrainContextInfluence["effect"] | null;
   explanation: string | null;
 };
@@ -140,7 +141,24 @@ export type JournalReflection = {
   observation: string;
   lesson: string;
   nextStep: string;
+  contextInfluences: BrainContextInfluence[];
   memoryCandidate: JournalMemoryCandidate | null;
+};
+
+export type JournalCarryStatus = "open" | "answered" | "not_tried" | "released";
+
+export type JournalCarry = {
+  id: string;
+  sourceId: string;
+  sourceRevision: number;
+  stepText: string;
+  personaVersion: string;
+  dueOn: string;
+  status: JournalCarryStatus;
+  responseSourceId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
 };
 
 export type JournalEntry = {
@@ -153,6 +171,8 @@ export type JournalEntry = {
   contentRevision: number;
   reflectedRevision: number | null;
   memoryIds: string[];
+  carryId: string | null;
+  originSourceId: string | null;
   createdAt: string;
   updatedAt: string;
 };

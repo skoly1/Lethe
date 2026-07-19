@@ -4,6 +4,8 @@
 
 Lethe is a private growth journal with a whole-user context Brain. People log ordinary moments, receive a grounded reflection, keep only the patterns they approve, and ask for help without having to start a new isolated chat for every part of their life.
 
+After a reflection, a person may explicitly **carry one small experiment forward**. On or after the next local day, Lethe asks what actually happened. A written outcome becomes a new journal moment linked to the original; “I didn’t try it” and “Set it down” close the loop without manufacturing evidence. There are no streaks, scores, overdue counts, or missed-day penalties.
+
 Every live AI surface uses one versioned Lethe persona: calm, direct, and grounded in the ancient tension between Lethe and Mnemosyne. It helps users release a burden without erasing the fact or lesson. The historical basis, product interpretation, field rules, and evaluation rubric live in [`docs/lethe-persona.md`](docs/lethe-persona.md).
 
 The Brain does not paste a lifetime transcript into every prompt. It builds a bounded, inspectable context pack from:
@@ -13,7 +15,9 @@ The Brain does not paste a lifetime transcript into every prompt. It builds a bo
 - prior Lethe advice, used for continuity rather than evidence; and
 - any journal moment the user explicitly pins.
 
-Each answer includes a collapsed “What Lethe remembered” receipt. Brain recall can be turned off for both questions and journal reflections; an explicitly pinned moment still works. Canonical journal entries remain separate from rebuildable search indexes, and journal text is never silently promoted into a lasting pattern.
+Each answer includes a collapsed “What Lethe remembered” receipt. It distinguishes context that shaped the answer from context that was only considered, and records the AI provider, model, and Lethe persona version. Brain recall can be turned off for both questions and journal reflections; an explicitly pinned moment still works. Canonical journal entries remain separate from rebuildable search indexes, and journal text is never silently promoted into a lasting pattern.
+
+Journal saves, advice, reflections, and carry resolutions use client operation IDs and transactional database functions. Retrying after a timeout returns the canonical saved result rather than duplicating private data. Draft journal text is kept only in the current browser tab until it is saved, and partial profile failures never clear an already loaded journal.
 
 Lethe also keeps its original safety valve. For an approved pattern, it can run a controlled counterfactual:
 
@@ -77,6 +81,8 @@ SMTP in Supabase rather than relying on the development mail limits.
 - `POST /api/extract` — turns imported conversation text into structured memories and evidence.
 - `GET|POST /api/journal` — loads or saves private journal moments.
 - `POST /api/journal/:id/reflect` — reflects on one entry with optional Brain recall and a stored context receipt.
+- `GET|POST /api/journal/carries` — loads carried steps or explicitly carries one saved reflection into the next day.
+- `POST /api/journal/carries/:id/resolve` — idempotently records an outcome, “not tried,” or release.
 - `POST /api/recommend` — builds an owner-scoped Brain context pack and atomically saves a traceable answer.
 - `GET /api/advice` — returns saved normal answers with their exact historical context receipts.
 - `GET /api/brain` — returns counts for the signed-in user's journal, approved patterns, and prior advice.
@@ -96,6 +102,8 @@ npm run typecheck
 npm run lint
 npm test
 ```
+
+The test command builds the production bundle and runs the route, schema, identity, daily-return, retry, and memory-hardening contracts. The executable database regression suites live in `supabase/tests/` and are intended to run after the migration chain against a disposable Supabase/Postgres database.
 
 For the remote persistence smoke test, create an ordinary test account first and
 set `LETHE_TEST_EMAIL` and `LETHE_TEST_PASSWORD`, then run `npm run test:backend`.

@@ -138,9 +138,36 @@ export const JournalReflectionSchema = z
     observation: z.string().min(1).max(1_000),
     lesson: z.string().min(1).max(1_000),
     nextStep: z.string().min(1).max(500),
+    contextInfluences: z
+      .array(
+        z
+          .object({
+            contextId: z.string().min(1).max(240),
+            effect: z.enum(["supports", "cautions", "background"]),
+            importance: z.number().min(0).max(1),
+            explanation: z.string().min(1).max(600),
+          })
+          .strict(),
+      )
+      .max(12),
     memoryCandidate: JournalMemoryCandidateSchema.nullable(),
   })
   .strict();
+
+// Structured-output schemas must keep every property required. Older stored
+// reflections predate contextInfluences, so tolerate only that historical
+// omission at the persistence boundary rather than weakening the AI contract.
+export const StoredJournalReflectionSchema = z.preprocess((value) => {
+  if (
+    value
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && !("contextInfluences" in value)
+  ) {
+    return { ...value, contextInfluences: [] };
+  }
+  return value;
+}, JournalReflectionSchema);
 
 export const InfluenceSchema = z.object({
   memoryId: z.string().min(1).max(200),
@@ -182,6 +209,7 @@ export const BrainReceiptItemSchema = z
     occurredAt: z.string().nullable(),
     selectionReason: z.enum(["pinned", "recent", "relevant", "approved", "continuity"]),
     sourceRevision: z.number().int().positive().nullable(),
+    used: z.boolean().optional().default(false),
     effect: z.enum(["supports", "cautions", "background"]).nullable(),
     explanation: z.string().max(600).nullable(),
   })
@@ -272,6 +300,7 @@ export const CompareRequestSchema = z.discriminatedUnion("demo", [
 
 export const RecommendRequestSchema = z
   .object({
+    requestId: z.string().uuid(),
     question: QuestionSchema,
     pinnedSourceIds: z.array(z.string().uuid()).max(3).optional().default([]),
     useBrain: z.boolean().optional().default(true),

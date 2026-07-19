@@ -424,6 +424,7 @@ export function createBrainReceipt(
         occurredAt: item.occurredAt,
         selectionReason: item.selectionReason,
         sourceRevision: item.sourceRevision,
+        used: Boolean(influence),
         effect: influence?.effect ?? null,
         explanation: influence?.explanation ?? null,
       };

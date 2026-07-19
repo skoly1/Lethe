@@ -1,6 +1,6 @@
 import {
   BrainContextReceiptSchema,
-  JournalReflectionSchema,
+  StoredJournalReflectionSchema,
 } from "@/lib/lethe/schemas";
 import type { JournalEntry } from "@/lib/lethe/types";
 
@@ -15,18 +15,24 @@ export type JournalSourceRow = {
   reflected_revision: number | null;
   created_at: string;
   updated_at: string;
+  metadata?: unknown;
   memory_evidence?: Array<{ memory_id: string }> | null;
 };
 
 export const JOURNAL_SOURCE_SELECT =
-  "id, title, content, source_date, reflection, reflection_context, content_revision, reflected_revision, created_at, updated_at, memory_evidence(memory_id)";
+  "id, title, content, source_date, reflection, reflection_context, content_revision, reflected_revision, metadata, created_at, updated_at, memory_evidence(memory_id)";
 
 export function normaliseJournalEntry(row: JournalSourceRow): JournalEntry {
-  const reflection = JournalReflectionSchema.safeParse(row.reflection);
+  const reflection = StoredJournalReflectionSchema.safeParse(row.reflection);
   const reflectionReceipt = BrainContextReceiptSchema.safeParse(row.reflection_context);
   const memoryIds = [
     ...new Set((row.memory_evidence ?? []).map((evidence) => evidence.memory_id)),
   ];
+  const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+    ? row.metadata as Record<string, unknown>
+    : {};
+  const carryId = typeof metadata.carryId === "string" ? metadata.carryId : null;
+  const originSourceId = typeof metadata.originSourceId === "string" ? metadata.originSourceId : null;
 
   return {
     id: row.id,
@@ -38,6 +44,8 @@ export function normaliseJournalEntry(row: JournalSourceRow): JournalEntry {
     contentRevision: row.content_revision,
     reflectedRevision: row.reflected_revision,
     memoryIds,
+    carryId,
+    originSourceId,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

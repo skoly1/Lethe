@@ -65,6 +65,69 @@ export type Database = {
           },
         ]
       }
+      journal_carries: {
+        Row: {
+          created_at: string
+          due_on: string
+          id: string
+          persona_version: string
+          resolution_request_id: string | null
+          resolved_at: string | null
+          response_source_id: string | null
+          source_id: string
+          source_revision: number
+          status: string
+          step_text: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          due_on: string
+          id?: string
+          persona_version: string
+          resolution_request_id?: string | null
+          resolved_at?: string | null
+          response_source_id?: string | null
+          source_id: string
+          source_revision: number
+          status?: string
+          step_text: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          due_on?: string
+          id?: string
+          persona_version?: string
+          resolution_request_id?: string | null
+          resolved_at?: string | null
+          response_source_id?: string | null
+          source_id?: string
+          source_revision?: number
+          status?: string
+          step_text?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_carries_response_source_id_user_id_fkey"
+            columns: ["response_source_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "journal_carries_source_id_user_id_fkey"
+            columns: ["source_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       memories: {
         Row: {
           claim: string
@@ -382,12 +445,15 @@ export type Database = {
       }
       recommendations: {
         Row: {
+          ai_model: string | null
           ai_provider: string
           answer: string
           brain_enabled: boolean
+          client_request_id: string | null
           created_at: string
           id: string
           next_steps: Json
+          persona_version: string | null
           profile_variant: string
           question: string
           search_document: unknown
@@ -397,12 +463,15 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          ai_model?: string | null
           ai_provider?: string
           answer: string
           brain_enabled?: boolean
+          client_request_id?: string | null
           created_at?: string
           id?: string
           next_steps?: Json
+          persona_version?: string | null
           profile_variant: string
           question: string
           search_document?: unknown
@@ -412,12 +481,15 @@ export type Database = {
           user_id: string
         }
         Update: {
+          ai_model?: string | null
           ai_provider?: string
           answer?: string
           brain_enabled?: boolean
+          client_request_id?: string | null
           created_at?: string
           id?: string
           next_steps?: Json
+          persona_version?: string | null
           profile_variant?: string
           question?: string
           search_document?: unknown
@@ -430,6 +502,7 @@ export type Database = {
       }
       sources: {
         Row: {
+          client_request_id: string | null
           content: string | null
           content_revision: number
           created_at: string
@@ -438,6 +511,8 @@ export type Database = {
           reflected_revision: number | null
           reflection: Json | null
           reflection_context: Json | null
+          reflection_request_id: string | null
+          reflection_started_at: string | null
           search_document: unknown
           source_date: string | null
           source_type: string
@@ -446,6 +521,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          client_request_id?: string | null
           content?: string | null
           content_revision?: number
           created_at?: string
@@ -454,6 +530,8 @@ export type Database = {
           reflected_revision?: number | null
           reflection?: Json | null
           reflection_context?: Json | null
+          reflection_request_id?: string | null
+          reflection_started_at?: string | null
           search_document?: unknown
           source_date?: string | null
           source_type?: string
@@ -462,6 +540,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          client_request_id?: string | null
           content?: string | null
           content_revision?: number
           created_at?: string
@@ -470,6 +549,8 @@ export type Database = {
           reflected_revision?: number | null
           reflection?: Json | null
           reflection_context?: Json | null
+          reflection_request_id?: string | null
+          reflection_started_at?: string | null
           search_document?: unknown
           source_date?: string | null
           source_type?: string
@@ -491,6 +572,63 @@ export type Database = {
           p_source_revision: number
         }
         Returns: string[]
+      }
+      claim_journal_reflection: {
+        Args: {
+          p_request_id: string
+          p_source_id: string
+          p_source_revision: number
+        }
+        Returns: string
+      }
+      create_journal_carry: {
+        Args: {
+          p_due_on: string
+          p_source_id: string
+          p_source_revision: number
+        }
+        Returns: {
+          created_at: string
+          due_on: string
+          id: string
+          persona_version: string
+          resolution_request_id: string | null
+          resolved_at: string | null
+          response_source_id: string | null
+          source_id: string
+          source_revision: number
+          status: string
+          step_text: string
+          updated_at: string
+          user_id: string
+        }[]
+      }
+      create_journal_entry: {
+        Args: {
+          p_client_request_id: string
+          p_content: string
+          p_source_date: string
+          p_title: string
+        }
+        Returns: {
+          client_request_id: string | null
+          content: string | null
+          content_revision: number
+          created_at: string
+          id: string
+          metadata: Json
+          reflected_revision: number | null
+          reflection: Json | null
+          reflection_context: Json | null
+          reflection_request_id: string | null
+          reflection_started_at: string | null
+          search_document: unknown
+          source_date: string | null
+          source_type: string
+          title: string
+          updated_at: string
+          user_id: string
+        }[]
       }
       import_memory_batch: {
         Args: { p_memories: Json; p_source: Json }
@@ -528,6 +666,18 @@ export type Database = {
         }
         Returns: string
       }
+      record_brain_recommendation_idempotent: {
+        Args: {
+          p_ai_model: string
+          p_ai_provider: string
+          p_context_items: Json
+          p_persona_version: string
+          p_question: string
+          p_recommendation: Json
+          p_request_id: string
+        }
+        Returns: string
+      }
       record_crossing: {
         Args: {
           p_kept: Json
@@ -537,6 +687,20 @@ export type Database = {
           p_released_memory_ids: string[]
         }
         Returns: string
+      }
+      release_journal_reflection_claim: {
+        Args: { p_request_id: string; p_source_id: string }
+        Returns: boolean
+      }
+      resolve_journal_carry: {
+        Args: {
+          p_action: string
+          p_carry_id: string
+          p_client_request_id: string
+          p_response: string | null
+          p_source_date: string | null
+        }
+        Returns: Json
       }
       update_memory_with_event: {
         Args: {

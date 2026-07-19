@@ -2676,6 +2676,7 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
   .lethe-presence__mist,
   .lethe-presence__aura,
   .lethe-presence__current,
+  .due-carry-card,
   .capture-presence > span {
     animation: none !important;
     transition: none !important;
@@ -2899,4 +2900,188 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
   .journal-empty-state { min-height: 80px; }
   .journal-empty-state .lethe-mark { width: 38px; height: 38px; }
   .journal-empty-state h2 { margin-top: 8px; font-size: 20px; }
+}
+
+/* Daily return: one chosen thread. */
+.partial-load-warning {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 2px 0 18px;
+  padding: 10px 12px;
+  border: 1px solid rgba(151, 117, 61, .2);
+  border-radius: 13px;
+  color: var(--ink-soft);
+  background: rgba(241, 232, 210, .48);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.partial-load-warning > svg { flex: 0 0 auto; color: var(--bronze-text); }
+.partial-load-warning > span { flex: 1; }
+.partial-load-warning button,
+.advice-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid rgba(47, 119, 108, .18);
+  border-radius: 999px;
+  color: var(--river-dark);
+  background: var(--surface-soft);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.advice-retry { margin-top: 10px; }
+
+.due-carry-card {
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 34px;
+  padding: 23px 24px 21px;
+  border: 1px solid rgba(47, 119, 108, .2);
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(239, 243, 237, .96), rgba(224, 235, 229, .78));
+  box-shadow: 0 18px 42px rgba(27, 59, 52, .09), inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+.due-carry-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--bronze), var(--river));
+}
+.due-carry-card__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--river);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.due-carry-card h2 {
+  margin: 8px 0 14px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: clamp(22px, 3vw, 29px);
+  font-weight: 500;
+  line-height: 1.12;
+}
+.due-carry-card__source {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--bronze-text);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.due-carry-card blockquote {
+  margin: 0;
+  padding: 12px 15px;
+  border: 1px solid rgba(151, 117, 61, .16);
+  border-radius: 13px;
+  color: var(--ink-soft);
+  background: rgba(244, 236, 218, .56);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.52;
+}
+.due-carry-card > p { margin: 12px 0 15px; color: var(--muted); font-size: 12px; }
+.due-carry-card label { display: block; margin-bottom: 6px; color: var(--ink-soft); font-size: 11px; font-weight: 700; }
+.due-carry-card textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 12px 13px;
+  border: 1px solid rgba(47, 119, 108, .18);
+  border-radius: 14px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, .54);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.due-carry-card textarea::placeholder { color: var(--muted); }
+.due-carry-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 11px; }
+.due-carry-card__actions button,
+.journal-carry-choice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid rgba(47, 119, 108, .18);
+  border-radius: 999px;
+  color: var(--river-dark);
+  background: rgba(255, 255, 255, .48);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.due-carry-card__actions .due-carry-card__primary {
+  color: var(--action-fg);
+  border-color: transparent;
+  background: var(--action-bg);
+}
+.due-carry-card__actions button:disabled,
+.journal-carry-choice button:disabled { cursor: default; opacity: .58; }
+
+.journal-carry-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 15px 0 2px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(47, 119, 108, .12);
+}
+.journal-carry-choice p { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--river); font-size: 11px; font-weight: 700; }
+.journal-carry-choice small { flex-basis: 100%; color: var(--muted); font-size: 10px; line-height: 1.45; }
+
+.brain-receipt__item-status { display: flex; align-items: flex-end; gap: 5px; flex-direction: column; }
+.brain-receipt__item-status em {
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.brain-receipt__used { color: var(--river-dark); background: var(--river-pale); }
+.brain-receipt__unused { color: var(--muted); background: rgba(83, 98, 93, .08); }
+.generation-note { display: flex; align-items: center; gap: 6px; margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.4; }
+
+@media (prefers-color-scheme: dark) {
+  .partial-load-warning { background: rgba(151, 117, 61, .1); }
+  .due-carry-card { background: linear-gradient(135deg, rgba(24, 51, 45, .94), rgba(18, 28, 25, .9)); }
+  .due-carry-card blockquote { background: rgba(151, 117, 61, .1); }
+  .due-carry-card textarea,
+  .due-carry-card__actions button { background: rgba(221, 226, 220, .045); }
+  .due-carry-card__actions .due-carry-card__primary { color: var(--action-fg); background: var(--action-bg); }
+  .brain-receipt__unused { background: rgba(221, 226, 220, .06); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .due-carry-card { animation: mist-enter 620ms cubic-bezier(.16, 1, .3, 1) both; }
+}
+
+@media (max-width: 720px) {
+  .partial-load-warning { align-items: flex-start; flex-wrap: wrap; }
+  .partial-load-warning button { min-height: 44px; margin-left: 24px; }
+  .due-carry-card { margin-bottom: 25px; padding: 19px 17px 17px; border-radius: 18px; }
+  .due-carry-card textarea { min-height: 80px; font-size: 16px; }
+  .due-carry-card__actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .due-carry-card__actions button { min-height: 44px; }
+  .due-carry-card__actions .due-carry-card__primary { grid-column: 1 / -1; }
+  .journal-carry-choice button { min-height: 44px; width: 100%; }
+  .brain-receipt__item-heading { align-items: flex-start; }
+  .capture-privacy { max-width: 94%; }
 }

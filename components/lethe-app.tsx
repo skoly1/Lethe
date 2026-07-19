@@ -44,6 +44,7 @@ import type {
   BrainContextReceipt,
   BrainRecommendation,
   CrossingResult,
+  JournalCarry,
   JournalEntry,
   JournalReflection,
   LetheMemory,
@@ -66,6 +67,7 @@ type LethePresenceState = "withdrawn" | "listening" | "pondering" | "settling";
 type ToastTone = "success" | "error" | "neutral";
 type AppToast = { message: string; tone: ToastTone };
 const LETHE_TURN_DURATION = 1_080;
+const JOURNAL_DRAFT_STORAGE_PREFIX = "lethe:journal-draft:";
 type AiConnectionStatus =
   | "checking"
   | "connecting"
@@ -113,8 +115,15 @@ type AdviceHistoryItem = {
   question: string;
   recommendation: BrainRecommendation;
   receipt: BrainContextReceipt;
+  generation?: GenerationMetadata | null;
   createdAt: string;
   persisted: true;
+};
+
+type GenerationMetadata = {
+  provider: string | null;
+  model: string | null;
+  personaVersion: string | null;
 };
 
 type BrainStats = {
@@ -138,6 +147,8 @@ type ChatEntry =
       recommendationId?: string | null;
       persisted?: boolean;
       error?: string;
+      requestId: string;
+      generation?: GenerationMetadata | null;
       createdAt: string;
     }
   | {
@@ -150,6 +161,19 @@ type ChatEntry =
       error?: string;
       createdAt: string;
     };
+
+type JournalOperation = {
+  requestId: string;
+  content: string;
+  sourceDate: string;
+};
+
+type StoredJournalDraft = {
+  content: string;
+  operation: JournalOperation | null;
+};
+
+type CarryResolutionAction = "answered" | "not_tried" | "released";
 
 const starterPrompts = [
   "Should I take a role that includes managing a small team?",
@@ -207,6 +231,84 @@ function localDateKey(date = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function tomorrowDateKey(date = new Date()) {
+  const tomorrow = new Date(date);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return localDateKey(tomorrow);
+}
+
+function journalDraftStorageKey(userId: string) {
+  return `${JOURNAL_DRAFT_STORAGE_PREFIX}${userId}`;
+}
+
+function removeStoredJournalDraft(userId: string) {
+  try {
+    window.sessionStorage.removeItem(journalDraftStorageKey(userId));
+  } catch {
+    // Draft recovery is best-effort when storage is restricted.
+  }
+}
+
+function writeStoredJournalDraft(userId: string, draft: StoredJournalDraft) {
+  try {
+    window.sessionStorage.setItem(journalDraftStorageKey(userId), JSON.stringify(draft));
+  } catch {
+    // The live textarea remains the source of truth when storage is restricted.
+  }
+}
+
+function readStoredJournalDraft(userId: string): StoredJournalDraft {
+  try {
+    const raw = window.sessionStorage.getItem(journalDraftStorageKey(userId));
+    if (!raw) return { content: "", operation: null };
+    const parsed = JSON.parse(raw) as Partial<StoredJournalDraft>;
+    const content = typeof parsed.content === "string" ? parsed.content : "";
+    const operation = parsed.operation
+      && typeof parsed.operation.requestId === "string"
+      && typeof parsed.operation.content === "string"
+      && typeof parsed.operation.sourceDate === "string"
+      && parsed.operation.content === content
+      ? parsed.operation as JournalOperation
+      : null;
+    return { content, operation };
+  } catch {
+    return { content: "", operation: null };
+  }
+}
+
+function normaliseGeneration(value: unknown): GenerationMetadata | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const generation = value as Record<string, unknown>;
+  const provider = typeof generation.provider === "string" ? generation.provider : null;
+  const model = typeof generation.model === "string" ? generation.model : null;
+  const personaVersion = typeof generation.personaVersion === "string"
+    ? generation.personaVersion
+    : typeof generation.persona_version === "string"
+      ? generation.persona_version
+      : null;
+  return provider || model || personaVersion ? { provider, model, personaVersion } : null;
+}
+
+function normaliseJournalCarry(row: Record<string, unknown>): JournalCarry {
+  return {
+    id: String(row.id),
+    sourceId: String(row.sourceId ?? row.source_id),
+    sourceRevision: Number(row.sourceRevision ?? row.source_revision),
+    stepText: String(row.stepText ?? row.step_text ?? ""),
+    personaVersion: String(row.personaVersion ?? row.persona_version ?? "unknown"),
+    dueOn: String(row.dueOn ?? row.due_on),
+    status: (row.status ?? "open") as JournalCarry["status"],
+    responseSourceId: typeof (row.responseSourceId ?? row.response_source_id) === "string"
+      ? String(row.responseSourceId ?? row.response_source_id)
+      : null,
+    createdAt: String(row.createdAt ?? row.created_at),
+    updatedAt: String(row.updatedAt ?? row.updated_at),
+    resolvedAt: typeof (row.resolvedAt ?? row.resolved_at) === "string"
+      ? String(row.resolvedAt ?? row.resolved_at)
+      : null,
+  };
 }
 
 function normaliseExtractedMemory(
@@ -294,6 +396,22 @@ function closeOnEscape(onClose: () => void) {
 
 function AssistantMark() {
   return <LetheMark className="assistant-mark" />;
+}
+
+function GenerationNote({
+  generation,
+  personaVersion,
+}: {
+  generation?: GenerationMetadata | null;
+  personaVersion?: string | null;
+}) {
+  const details = [
+    generation?.provider,
+    generation?.model,
+    generation?.personaVersion || personaVersion,
+  ].filter((value): value is string => Boolean(value));
+  if (!details.length) return null;
+  return <p className="generation-note"><Info size={13} /> Generation: {details.join(" · ")}</p>;
 }
 
 function CrossingMessage({
@@ -407,10 +525,12 @@ function AdviceCard({
   entry,
   canCheckPerspective,
   onCheckPerspective,
+  onRetry,
 }: {
   entry: Extract<ChatEntry, { kind: "advice" }>;
   canCheckPerspective: boolean;
   onCheckPerspective: (question: string) => void;
+  onRetry: (entry: Extract<ChatEntry, { kind: "advice" }>) => void;
 }) {
   if (entry.status === "loading") {
     return (
@@ -430,7 +550,11 @@ function AdviceCard({
     return (
       <article className="advice-card advice-card--error" role="alert">
         <Info size={18} />
-        <div><strong>I couldn’t finish that reflection.</strong><p>{entry.error || "Try again in a moment."}</p></div>
+        <div>
+          <strong>I couldn’t finish that reflection.</strong>
+          <p>{entry.error || "Try again in a moment."}</p>
+          <button className="advice-retry" onClick={() => onRetry(entry)} type="button"><RefreshCw size={15} /> Try this question again</button>
+        </div>
       </article>
     );
   }
@@ -464,24 +588,34 @@ function AdviceCard({
           </summary>
           {entry.receipt.items.length ? (
             <div className="brain-receipt__items">
-              {entry.receipt.items.map((item) => (
-                <article className={`brain-receipt__item brain-receipt__item--${item.kind}`} key={item.contextId}>
-                  <div className="brain-receipt__item-heading">
-                    <span>
-                      {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
-                      <strong>{item.kind === "journal" ? "Journal moment" : item.kind === "pattern" ? "Approved pattern" : "Earlier perspective"}</strong>
-                    </span>
-                    <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
-                  </div>
-                  <p>{item.excerpt}</p>
-                  {item.explanation && (
-                    <div className="brain-receipt__influence">
-                      <span>{item.effect === "cautions" ? "Added caution" : item.effect === "supports" ? "Shaped the answer" : "Considered"}</span>
-                      <p>{item.explanation}</p>
+              {entry.receipt.items.map((item) => {
+                const wasUsed = item.used || Boolean(item.effect && item.explanation);
+                return (
+                  <article className={`brain-receipt__item brain-receipt__item--${item.kind}`} key={item.contextId}>
+                    <div className="brain-receipt__item-heading">
+                      <span>
+                        {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
+                        <strong>{item.kind === "journal" ? "Journal moment" : item.kind === "pattern" ? "Approved pattern" : "Earlier perspective"}</strong>
+                      </span>
+                      <span className="brain-receipt__item-status">
+                        <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
+                        <em
+                          aria-label={wasUsed ? "This context shaped the answer" : "Considered, but did not shape the answer"}
+                          className={wasUsed ? "brain-receipt__used" : "brain-receipt__unused"}
+                          title={wasUsed ? "This context shaped the answer" : "Considered, but did not shape the answer"}
+                        >{wasUsed ? "Used" : "Considered only"}</em>
+                      </span>
                     </div>
-                  )}
-                </article>
-              ))}
+                    <p>{item.excerpt}</p>
+                    {wasUsed && item.explanation && (
+                      <div className="brain-receipt__influence">
+                        <span>{item.effect === "cautions" ? "Added caution" : item.effect === "supports" ? "Shaped the answer" : "Background"}</span>
+                        <p>{item.explanation}</p>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           ) : entry.receipt.enabled ? (
             <p className="brain-receipt__empty">No personal moment was relevant enough to include, so this answer used general reasoning.</p>
@@ -493,6 +627,7 @@ function AdviceCard({
             : entry.receipt.items.length
               ? "Only the journal moment you pinned was included."
               : "No journal context was included."}</p>
+          <GenerationNote generation={entry.generation} personaVersion={entry.receipt.personaVersion} />
         </details>
       )}
       {canCheckPerspective && (
@@ -506,23 +641,32 @@ function AdviceCard({
 
 function JournalEntryCard({
   entry,
+  carry,
+  carryBusy,
+  hasDifferentOpenCarry,
   reflecting,
   promoting,
   aiReady,
   onAsk,
+  onCarry,
   onReflect,
   onPromote,
 }: {
   entry: JournalEntry;
+  carry: JournalCarry | null;
+  carryBusy: boolean;
+  hasDifferentOpenCarry: boolean;
   reflecting: boolean;
   promoting: boolean;
   aiReady: boolean;
   onAsk: (entry: JournalEntry) => void;
+  onCarry: (entry: JournalEntry) => void;
   onReflect: (entry: JournalEntry) => void;
   onPromote: (entry: JournalEntry) => void;
 }) {
   const kept = entry.memoryIds.length > 0;
   const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(entry.createdAt));
+  const carryIsDue = carry?.status === "open" && carry.dueOn <= localDateKey();
 
   return (
     <article className="journal-entry-card">
@@ -543,6 +687,25 @@ function JournalEntryCard({
             <div><dt>What may be worth keeping</dt><dd>{entry.reflection.lesson}</dd></div>
             <div className="journal-reflection__next"><dt>One thing to try</dt><dd>{entry.reflection.nextStep}</dd></div>
           </dl>
+          <div className="journal-carry-choice" aria-live="polite">
+            {carry?.status === "open" ? (
+              <p><Check size={15} /> {carryIsDue ? "This is waiting for your return." : "This will return tomorrow."}</p>
+            ) : carry?.status === "answered" ? (
+              <p><Check size={15} /> You returned to this.</p>
+            ) : carry?.status === "not_tried" ? (
+              <p><Waves size={15} /> You checked in honestly and set this down.</p>
+            ) : carry?.status === "released" ? (
+              <p><Waves size={15} /> Thread set down.</p>
+            ) : (
+              <>
+                <button disabled={carryBusy} onClick={() => onCarry(entry)} type="button">
+                  {carryBusy ? <RefreshCw className="spin" size={15} /> : <Clock3 size={15} />}
+                  {hasDifferentOpenCarry ? "Carry this instead" : "Bring this back tomorrow"}
+                </button>
+                {hasDifferentOpenCarry && <small>Choosing this gently sets down the other thing you were carrying.</small>}
+              </>
+            )}
+          </div>
           {entry.reflectionReceipt && entry.reflectionReceipt.items.length > 0 && (
             <details className="brain-receipt brain-receipt--reflection">
               <summary>
@@ -550,20 +713,37 @@ function JournalEntryCard({
                 <span>{entry.reflectionReceipt.items.length} recalled<ChevronDown size={15} /></span>
               </summary>
               <div className="brain-receipt__items">
-                {entry.reflectionReceipt.items.map((item) => (
-                  <article className={`brain-receipt__item brain-receipt__item--${item.kind}`} key={item.contextId}>
-                    <div className="brain-receipt__item-heading">
-                      <span>
-                        {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
-                        <strong>{item.kind === "journal" ? "Earlier journal moment" : item.kind === "pattern" ? "Approved pattern" : "Earlier perspective"}</strong>
-                      </span>
-                      <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
-                    </div>
-                    <p>{item.excerpt}</p>
-                  </article>
-                ))}
+                {entry.reflectionReceipt.items.map((item) => {
+                  const wasUsed = item.used || Boolean(item.effect && item.explanation);
+                  return (
+                    <article className={`brain-receipt__item brain-receipt__item--${item.kind}`} key={item.contextId}>
+                      <div className="brain-receipt__item-heading">
+                        <span>
+                          {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
+                          <strong>{item.kind === "journal" ? "Earlier journal moment" : item.kind === "pattern" ? "Approved pattern" : "Earlier perspective"}</strong>
+                        </span>
+                        <span className="brain-receipt__item-status">
+                          <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
+                          <em
+                            aria-label={wasUsed ? "This context shaped the reflection" : "Considered, but did not shape the reflection"}
+                            className={wasUsed ? "brain-receipt__used" : "brain-receipt__unused"}
+                            title={wasUsed ? "This context shaped the reflection" : "Considered, but did not shape the reflection"}
+                          >{wasUsed ? "Used" : "Considered only"}</em>
+                        </span>
+                      </div>
+                      <p>{item.excerpt}</p>
+                      {wasUsed && item.explanation && (
+                        <div className="brain-receipt__influence">
+                          <span>{item.effect === "cautions" ? "Added caution" : item.effect === "supports" ? "Shaped the reflection" : "Background"}</span>
+                          <p>{item.explanation}</p>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
               <p className="brain-receipt__note"><ShieldCheck size={14} /> These are the earlier parts of your story Lethe considered alongside this entry.</p>
+              <GenerationNote personaVersion={entry.reflectionReceipt.personaVersion} />
             </details>
           )}
           <div className="journal-entry-card__actions">
@@ -585,6 +765,55 @@ function JournalEntryCard({
           {aiReady && <button onClick={() => onReflect(entry)} type="button"><Sparkles size={16} /> Reflect on this</button>}
         </div>
       )}
+    </article>
+  );
+}
+
+function DueCarryCard({
+  carry,
+  busyAction,
+  response,
+  onResponseChange,
+  onResolve,
+}: {
+  carry: JournalCarry;
+  busyAction: CarryResolutionAction | null;
+  response: string;
+  onResponseChange: (value: string) => void;
+  onResolve: (action: CarryResolutionAction) => void;
+}) {
+  const busy = busyAction !== null;
+  return (
+    <article aria-labelledby="due-carry-title" aria-busy={busy} className="due-carry-card">
+      <div className="due-carry-card__eyebrow"><Waves size={15} /><span>Carried from yesterday</span></div>
+      <h2 id="due-carry-title">What happened when you tried this?</h2>
+      <span className="due-carry-card__source">Suggested by Lethe</span>
+      <blockquote>{carry.stepText}</blockquote>
+      <p>What happened matters more than whether you completed it.</p>
+      <label htmlFor="carry-response">Write what you noticed</label>
+      <textarea
+        disabled={busy}
+        id="carry-response"
+        maxLength={10_000}
+        onChange={(event) => onResponseChange(event.target.value)}
+        placeholder="Write what you noticed…"
+        rows={2}
+        value={response}
+      />
+      <div className="due-carry-card__actions">
+        <button className="due-carry-card__primary" disabled={busy || !response.trim()} onClick={() => onResolve("answered")} type="button">
+          {busyAction === "answered" ? <RefreshCw className="spin" size={16} /> : <Feather size={16} />}
+          Add what happened
+        </button>
+        <button disabled={busy} onClick={() => onResolve("not_tried")} type="button">
+          {busyAction === "not_tried" ? <RefreshCw className="spin" size={15} /> : null}
+          I didn’t try it
+        </button>
+        <button disabled={busy} onClick={() => onResolve("released")} type="button">
+          {busyAction === "released" ? <RefreshCw className="spin" size={15} /> : null}
+          Set it down
+        </button>
+      </div>
     </article>
   );
 }
@@ -971,6 +1200,9 @@ function normaliseJournalEntry(row: Record<string, unknown>): JournalEntry {
     : Array.isArray(row.memory_ids)
       ? row.memory_ids.filter((id): id is string => typeof id === "string")
       : [];
+  const metadata = row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+    ? row.metadata as Record<string, unknown>
+    : {};
 
   return {
     id: String(row.id),
@@ -982,6 +1214,8 @@ function normaliseJournalEntry(row: Record<string, unknown>): JournalEntry {
     contentRevision: Number(row.contentRevision ?? row.content_revision ?? 1),
     reflectedRevision: row.reflectedRevision == null && row.reflected_revision == null ? null : Number(row.reflectedRevision ?? row.reflected_revision),
     memoryIds,
+    carryId: typeof row.carryId === "string" ? row.carryId : typeof metadata.carryId === "string" ? metadata.carryId : null,
+    originSourceId: typeof row.originSourceId === "string" ? row.originSourceId : typeof metadata.originSourceId === "string" ? metadata.originSourceId : null,
     createdAt: typeof row.createdAt === "string" ? row.createdAt : typeof row.created_at === "string" ? row.created_at : new Date().toISOString(),
     updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : typeof row.updated_at === "string" ? row.updated_at : new Date().toISOString(),
   };
@@ -1001,6 +1235,7 @@ function sampleJournalEntries(): JournalEntry[] {
       observation: "Your first answer was no, yet the thought kept returning after the pressure of the moment passed.",
       lesson: "One possibility is that the public commitment feels heavier than the work itself. Keep the hesitation as information, not a permanent verdict about leadership.",
       nextStep: "Ask what a one-month trial would involve before deciding whether the role fits.",
+      contextInfluences: [],
       memoryCandidate: {
         claim: "I may be open to leading when the scope is clear.",
         detail: "Interest can appear after the pressure of an immediate answer passes.",
@@ -1018,6 +1253,8 @@ function sampleJournalEntries(): JournalEntry[] {
     contentRevision: 1,
     reflectedRevision: 1,
     memoryIds: [],
+    carryId: null,
+    originSourceId: null,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   }];
@@ -1029,11 +1266,17 @@ export function LetheApp({ services }: { services: Services }) {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [carries, setCarries] = useState<JournalCarry[]>([]);
+  const [carrySavingSourceId, setCarrySavingSourceId] = useState<string | null>(null);
+  const [carryResponse, setCarryResponse] = useState("");
+  const [carryResolutionAction, setCarryResolutionAction] = useState<CarryResolutionAction | null>(null);
+  const [partialLoadMessage, setPartialLoadMessage] = useState<string | null>(null);
   const [memories, setMemories] = useState<LetheMemory[]>([]);
   const [profileMode, setProfileMode] = useState<ProfileMode>(services.supabase ? "connecting" : "example");
   const [lensId, setLensId] = useState<string | null>(null);
   const [adviceEntries, setAdviceEntries] = useState<ChatEntry[]>([]);
   const [journalDraft, setJournalDraft] = useState("");
+  const [draftHydratedFor, setDraftHydratedFor] = useState<string | null>(null);
   const [askDraft, setAskDraft] = useState("");
   const [composerMode, setComposerMode] = useState<ComposerMode>("journal");
   const [contextEntryId, setContextEntryId] = useState<string | null>(null);
@@ -1076,6 +1319,9 @@ export function LetheApp({ services }: { services: Services }) {
   const presenceTimer = useRef<number | null>(null);
   const authEpoch = useRef(0);
   const authIdentity = useRef<string | null | undefined>(undefined);
+  const journalOperationRef = useRef<JournalOperation | null>(null);
+  const reflectionRequestIds = useRef(new Map<string, { revision: number; requestId: string }>());
+  const carryResolutionRequest = useRef<{ signature: string; requestId: string } | null>(null);
   const turnFrameRefs = useRef<Array<HTMLImageElement | null>>([]);
   const turnAnimations = useRef<Animation[]>([]);
   const initialFacing = useRef(isLetheFacing);
@@ -1187,6 +1433,11 @@ export function LetheApp({ services }: { services: Services }) {
     authEpoch.current += 1;
     setUserProfile(null);
     setJournalEntries([]);
+    setCarries([]);
+    setCarrySavingSourceId(null);
+    setCarryResponse("");
+    setCarryResolutionAction(null);
+    setPartialLoadMessage(null);
     setMemories([]);
     setLensId(null);
     setAdviceEntries([]);
@@ -1194,6 +1445,7 @@ export function LetheApp({ services }: { services: Services }) {
     setAdviceHistory([]);
     setBrainStats(null);
     setJournalDraft("");
+    setDraftHydratedFor(null);
     setAskDraft("");
     setComposerMode("journal");
     setContextEntryId(null);
@@ -1205,6 +1457,16 @@ export function LetheApp({ services }: { services: Services }) {
     setAccountOpen(false);
     setAiOpen(false);
     setDeviceLogin(null);
+    setSending(false);
+    setReflectingIds([]);
+    setPromotingId(null);
+    setImporting(false);
+    setMemorySaving(false);
+    setAccountBusy(false);
+    setAiBusy(false);
+    journalOperationRef.current = null;
+    reflectionRequestIds.current.clear();
+    carryResolutionRequest.current = null;
     setProfileMode("connecting");
     setAiConnection({
       connected: false,
@@ -1230,6 +1492,10 @@ export function LetheApp({ services }: { services: Services }) {
         setAuthStatus(nextUser ? "signed_in" : "signed_out");
         return;
       }
+      const previousIdentity = authIdentity.current;
+      if (typeof previousIdentity === "string") {
+        removeStoredJournalDraft(previousIdentity);
+      }
       authIdentity.current = nextIdentity;
       clearPrivateState();
       setUser(nextUser);
@@ -1254,6 +1520,31 @@ export function LetheApp({ services }: { services: Services }) {
   }, [clearPrivateState, services.supabase]);
 
   useEffect(() => {
+    if (authStatus !== "signed_in" || !user) return;
+    const timer = window.setTimeout(() => {
+      const stored = readStoredJournalDraft(user.id);
+      journalOperationRef.current = stored.operation;
+      setJournalDraft(stored.content);
+      setDraftHydratedFor(user.id);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [authStatus, user]);
+
+  useEffect(() => {
+    if (authStatus !== "signed_in" || !user || draftHydratedFor !== user.id) return;
+    if (journalOperationRef.current?.content !== journalDraft) journalOperationRef.current = null;
+    if (!journalDraft) {
+      removeStoredJournalDraft(user.id);
+      return;
+    }
+    const stored: StoredJournalDraft = {
+      content: journalDraft,
+      operation: journalOperationRef.current,
+    };
+    writeStoredJournalDraft(user.id, stored);
+  }, [authStatus, draftHydratedFor, journalDraft, user]);
+
+  useEffect(() => {
     if (authStatus !== "signed_in") return;
     const timer = window.setTimeout(() => {
       const params = new URL(window.location.href).searchParams;
@@ -1275,7 +1566,7 @@ export function LetheApp({ services }: { services: Services }) {
     }
     try {
       const response = await fetch("/api/codex/account", { cache: "no-store" });
-      const data = await response.json() as CodexAccount & { error?: string; code?: string };
+      const data = await response.json().catch(() => ({})) as CodexAccount & { error?: string; code?: string };
       if (requestEpoch !== authEpoch.current) return false;
       if (response.ok && data.connected) {
         setAiConnection({ ...data, status: "connected", error: null });
@@ -1318,35 +1609,41 @@ export function LetheApp({ services }: { services: Services }) {
 
   const startChatGptLogin = async () => {
     if (aiBusy || authStatus !== "signed_in" || !user) return;
+    const requestEpoch = authEpoch.current;
     setAiBusy(true);
     setAiConnection((current) => ({ ...current, status: "connecting", error: null }));
     try {
       const response = await fetch("/api/codex/login", { method: "POST" });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok) throw new Error(data.error || "ChatGPT sign-in could not start.");
       setDeviceLogin(data as CodexDeviceLogin);
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       const message = error instanceof Error ? error.message : "ChatGPT sign-in could not start.";
       setAiConnection((current) => ({ ...current, status: services.openai ? "api" : "offline", error: message }));
     } finally {
-      setAiBusy(false);
+      if (requestEpoch === authEpoch.current) setAiBusy(false);
     }
   };
 
   const disconnectChatGpt = async () => {
     if (aiBusy || authStatus !== "signed_in" || !user) return;
+    const requestEpoch = authEpoch.current;
     setAiBusy(true);
     try {
       const response = await fetch("/api/codex/logout", { method: "POST" });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok) throw new Error(data.error || "ChatGPT could not be disconnected.");
       setDeviceLogin(null);
       setAiConnection({ connected: false, status: services.openai ? "api" : "disconnected" });
       notify("ChatGPT disconnected");
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       notify(error instanceof Error ? error.message : "ChatGPT could not be disconnected.", "error");
     } finally {
-      setAiBusy(false);
+      if (requestEpoch === authEpoch.current) setAiBusy(false);
     }
   };
 
@@ -1377,38 +1674,59 @@ export function LetheApp({ services }: { services: Services }) {
     if (!services.supabase || authStatus !== "signed_in" || !user) return false;
     const requestEpoch = authEpoch.current;
     setProfileMode((current) => current === "live" || current === "empty" ? current : "connecting");
-    try {
-      const [memoryResponse, profileResponse, journalResponse] = await Promise.all([
-        fetch("/api/memories", { cache: "no-store" }),
-        fetch("/api/profile", { cache: "no-store" }),
-        fetch("/api/journal", { cache: "no-store" }),
-      ]);
-      const [memoryData, profileData, journalData] = await Promise.all([memoryResponse.json(), profileResponse.json(), journalResponse.json()]);
-      if (requestEpoch !== authEpoch.current) return false;
-      if (!memoryResponse.ok || !Array.isArray(memoryData.memories)) throw new Error(memoryData.error || "Patterns are unavailable");
-      if (!profileResponse.ok || !profileData.profile) throw new Error(profileData.error || "Account profile unavailable");
-      if (!journalResponse.ok || !Array.isArray(journalData.entries)) throw new Error(journalData.error || "Journal unavailable");
+    const load = async (url: string) => {
+      const response = await fetch(url, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `${url} is unavailable`);
+      return data as Record<string, unknown>;
+    };
+    const [memoryResult, profileResult, journalResult, carryResult] = await Promise.allSettled([
+      load("/api/memories"),
+      load("/api/profile"),
+      load("/api/journal"),
+      load("/api/journal/carries"),
+    ]);
+    if (requestEpoch !== authEpoch.current) return false;
 
-      const savedMemories = memoryData.memories.map((row: Record<string, unknown>) => normaliseDatabaseMemory(row));
-      const savedEntries = journalData.entries.map((row: Record<string, unknown>) => normaliseJournalEntry(row));
-      setUserProfile(profileData.profile as UserProfile);
+    const partialFailure = !(memoryResult.status === "fulfilled" && Array.isArray(memoryResult.value.memories))
+      || !(profileResult.status === "fulfilled" && profileResult.value.profile)
+      || !(journalResult.status === "fulfilled" && Array.isArray(journalResult.value.entries))
+      || !(carryResult.status === "fulfilled" && Array.isArray(carryResult.value.carries));
+    setPartialLoadMessage(partialFailure
+      ? "Some saved details couldn’t refresh. What is already here has not been replaced."
+      : null);
+
+    let nextMemoryCount: number | null = null;
+    let nextJournalCount: number | null = null;
+    if (memoryResult.status === "fulfilled" && Array.isArray(memoryResult.value.memories)) {
+      const savedMemories = (memoryResult.value.memories as Record<string, unknown>[]).map(normaliseDatabaseMemory);
+      nextMemoryCount = savedMemories.length;
       setMemories(savedMemories);
-      setJournalEntries(savedEntries);
-      setLensId((current) => savedMemories.some((memory: LetheMemory) => memory.id === current && (memory.status === "active" || memory.status === "contextualized"))
+      setLensId((current) => savedMemories.some((memory) => memory.id === current && (memory.status === "active" || memory.status === "contextualized"))
         ? current
-        : (savedMemories.find((memory: LetheMemory) => memory.reviewAt && (memory.status === "active" || memory.status === "contextualized")) ?? savedMemories.find((memory: LetheMemory) => memory.status === "active" || memory.status === "contextualized"))?.id ?? null);
-      setProfileMode(savedEntries.length || savedMemories.length ? "live" : "empty");
-      await refreshHistory();
-      return true;
-    } catch {
-      if (requestEpoch === authEpoch.current) {
-        setJournalEntries([]);
-        setMemories([]);
-        setLensId(null);
-        setProfileMode("error");
-      }
-      return false;
+        : (savedMemories.find((memory) => memory.reviewAt && (memory.status === "active" || memory.status === "contextualized")) ?? savedMemories.find((memory) => memory.status === "active" || memory.status === "contextualized"))?.id ?? null);
     }
+    if (profileResult.status === "fulfilled" && profileResult.value.profile) {
+      setUserProfile(profileResult.value.profile as UserProfile);
+    }
+    if (journalResult.status === "fulfilled" && Array.isArray(journalResult.value.entries)) {
+      const savedEntries = (journalResult.value.entries as Record<string, unknown>[]).map(normaliseJournalEntry);
+      nextJournalCount = savedEntries.length;
+      setJournalEntries(savedEntries);
+    }
+    if (carryResult.status === "fulfilled" && Array.isArray(carryResult.value.carries)) {
+      setCarries((carryResult.value.carries as Record<string, unknown>[]).map(normaliseJournalCarry));
+    }
+
+    const loadedPersonalData = nextJournalCount !== null || nextMemoryCount !== null;
+    setProfileMode((current) => {
+      if (!loadedPersonalData) return current === "connecting" ? "error" : current;
+      if ((nextJournalCount ?? 0) > 0 || (nextMemoryCount ?? 0) > 0) return "live";
+      if ((nextJournalCount === null || nextMemoryCount === null) && current === "live") return "live";
+      return "empty";
+    });
+    void refreshHistory();
+    return journalResult.status === "fulfilled";
   }, [authStatus, refreshHistory, services.supabase, user]);
 
   useEffect(() => {
@@ -1429,6 +1747,8 @@ export function LetheApp({ services }: { services: Services }) {
   );
   const lensMemory = activeMemories.find((memory) => memory.id === lensId) ?? activeMemories[0] ?? null;
   const contextEntry = journalEntries.find((entry) => entry.id === contextEntryId) ?? null;
+  const openCarry = carries.find((carry) => carry.status === "open") ?? null;
+  const dueCarry = openCarry && openCarry.dueOn <= localDateKey() ? openCarry : null;
   const brainJournalCount = brainStats?.journalMoments ?? journalEntries.length;
   const brainPatternCount = brainStats?.approvedPatterns ?? activeMemories.length;
   const brainAdviceCount = brainStats?.pastAdvice ?? adviceHistory.length;
@@ -1445,26 +1765,41 @@ export function LetheApp({ services }: { services: Services }) {
 
   const reflectOnEntry = async (entry: JournalEntry, quiet = false) => {
     if (!aiReady || reflectingIds.includes(entry.id)) return;
+    const requestEpoch = authEpoch.current;
+    const existingOperation = reflectionRequestIds.current.get(entry.id);
+    const requestId = existingOperation?.revision === entry.contentRevision
+      ? existingOperation.requestId
+      : crypto.randomUUID();
+    reflectionRequestIds.current.set(entry.id, { revision: entry.contentRevision, requestId });
     setReflectingIds((current) => [...current, entry.id]);
     try {
       const response = await fetch(`/api/journal/${entry.id}/reflect`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ useBrain: brainEnabled }),
+        body: JSON.stringify({ requestId, useBrain: brainEnabled }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok || !data.entry) {
         if (data.code === "codex_auth_required" || data.code === "codex_gateway_offline") setAiOpen(true);
+        if (data.code === "reflection_in_progress") {
+          notify("Another reflection is already settling. Your journal entry is safe.", "neutral");
+          return;
+        }
         throw new Error(data.error || "Reflection could not finish");
       }
       const reflected = normaliseJournalEntry(data.entry as Record<string, unknown>);
       setJournalEntries((current) => current.map((item) => item.id === reflected.id ? reflected : item));
+      reflectionRequestIds.current.delete(entry.id);
       settlePresence();
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       if (!quiet) notify(error instanceof Error ? error.message : "Reflection could not finish", "error");
       else notify("Your entry was saved. The reflection can be added later.", "neutral");
     } finally {
-      setReflectingIds((current) => current.filter((id) => id !== entry.id));
+      if (requestEpoch === authEpoch.current) {
+        setReflectingIds((current) => current.filter((id) => id !== entry.id));
+      }
     }
   };
 
@@ -1475,21 +1810,34 @@ export function LetheApp({ services }: { services: Services }) {
       setPreviewMode(false);
       return;
     }
+    const requestEpoch = authEpoch.current;
+    const operation = journalOperationRef.current?.content === content
+      ? journalOperationRef.current
+      : { requestId: crypto.randomUUID(), content, sourceDate: localDateKey() };
+    journalOperationRef.current = operation;
+    writeStoredJournalDraft(user.id, { content, operation });
     setSending(true);
     try {
-      const today = localDateKey();
       const response = await fetch("/api/journal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, sourceDate: today }),
+        body: JSON.stringify({ requestId: operation.requestId, content, sourceDate: operation.sourceDate }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok || !data.entry) throw new Error(data.error || "This entry could not be saved");
       const saved = normaliseJournalEntry(data.entry as Record<string, unknown>);
-      setJournalEntries((current) => [saved, ...current]);
-      setBrainStats((current) => current
-        ? { ...current, journalMoments: current.journalMoments + 1 }
-        : current);
+      const alreadyPresent = journalEntries.some((entry) => entry.id === saved.id);
+      setJournalEntries((current) => current.some((entry) => entry.id === saved.id)
+        ? current.map((entry) => entry.id === saved.id ? saved : entry)
+        : [saved, ...current]);
+      if (!alreadyPresent) {
+        setBrainStats((current) => current
+          ? { ...current, journalMoments: current.journalMoments + 1 }
+          : current);
+      }
+      journalOperationRef.current = null;
+      removeStoredJournalDraft(user.id);
       setJournalDraft("");
       if (!userProfile?.onboardingCompleted) {
         void fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ onboardingCompleted: true }) });
@@ -1497,9 +1845,108 @@ export function LetheApp({ services }: { services: Services }) {
       notify(aiReady ? "Saved to today. Looking for one useful reflection…" : "Saved to today");
       if (aiReady) void reflectOnEntry(saved, true);
     } catch (error) {
-      notify(error instanceof Error ? error.message : "This entry could not be saved", "error");
+      if (requestEpoch !== authEpoch.current) return;
+      const message = error instanceof Error ? error.message : "This entry could not be saved.";
+      notify(`${message.replace(/\.$/, "")} Your draft is still here.`, "error");
     } finally {
-      setSending(false);
+      if (requestEpoch === authEpoch.current) setSending(false);
+    }
+  };
+
+  const carryEntryForward = async (entry: JournalEntry) => {
+    if (!entry.reflection || carrySavingSourceId) return;
+    if (authStatus !== "signed_in" || !user) {
+      setPreviewMode(false);
+      return;
+    }
+    const requestEpoch = authEpoch.current;
+    setCarrySavingSourceId(entry.id);
+    try {
+      const response = await fetch("/api/journal/carries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceId: entry.id,
+          sourceRevision: entry.contentRevision,
+          dueOn: tomorrowDateKey(),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
+      if (!response.ok || !data.carry) throw new Error(data.error || "This could not be carried forward.");
+      const savedCarry = normaliseJournalCarry(data.carry as Record<string, unknown>);
+      setCarries((current) => {
+        const withoutSaved = current
+          .filter((carry) => carry.id !== savedCarry.id)
+          .map((carry) => carry.status === "open" ? { ...carry, status: "released" as const, resolvedAt: new Date().toISOString() } : carry);
+        return [savedCarry, ...withoutSaved];
+      });
+      setCarryResponse("");
+      carryResolutionRequest.current = null;
+      notify("This will return tomorrow.");
+    } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
+      notify(error instanceof Error ? error.message : "This could not be carried forward.", "error");
+    } finally {
+      if (requestEpoch === authEpoch.current) setCarrySavingSourceId(null);
+    }
+  };
+
+  const resolveDueCarry = async (action: CarryResolutionAction) => {
+    if (!dueCarry || carryResolutionAction) return;
+    const writtenResponse = carryResponse.trim();
+    if (action === "answered" && !writtenResponse) return;
+    if (authStatus !== "signed_in" || !user) return;
+    const requestEpoch = authEpoch.current;
+    const signature = `${dueCarry.id}:${action}:${action === "answered" ? writtenResponse : ""}`;
+    const requestId = carryResolutionRequest.current?.signature === signature
+      ? carryResolutionRequest.current.requestId
+      : crypto.randomUUID();
+    carryResolutionRequest.current = { signature, requestId };
+    setCarryResolutionAction(action);
+    try {
+      const response = await fetch(`/api/journal/carries/${dueCarry.id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId,
+          action,
+          ...(action === "answered" ? { response: writtenResponse, sourceDate: localDateKey() } : {}),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
+      if (!response.ok || !data.carry) throw new Error(data.error || "This return could not be saved.");
+
+      const resolvedCarry = normaliseJournalCarry(data.carry as Record<string, unknown>);
+      setCarries((current) => current.some((carry) => carry.id === resolvedCarry.id)
+        ? current.map((carry) => carry.id === resolvedCarry.id ? resolvedCarry : carry)
+        : [resolvedCarry, ...current]);
+      setCarryResponse("");
+      carryResolutionRequest.current = null;
+
+      if (data.entry) {
+        const returnedEntry = normaliseJournalEntry(data.entry as Record<string, unknown>);
+        const alreadyPresent = journalEntries.some((entry) => entry.id === returnedEntry.id);
+        setJournalEntries((current) => current.some((entry) => entry.id === returnedEntry.id)
+          ? current.map((entry) => entry.id === returnedEntry.id ? returnedEntry : entry)
+          : [returnedEntry, ...current]);
+        if (!alreadyPresent) {
+          setBrainStats((current) => current ? { ...current, journalMoments: current.journalMoments + 1 } : current);
+        }
+        notify("What happened is now part of today.");
+        if (aiReady) void reflectOnEntry(returnedEntry, true);
+      } else if (action === "not_tried") {
+        notify("Not trying it is an honest answer. Nothing else was added.", "neutral");
+      } else {
+        notify("Set down. It will not keep waiting for you.", "neutral");
+      }
+      settlePresence();
+    } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
+      notify(error instanceof Error ? error.message : "This return could not be saved.", "error");
+    } finally {
+      if (requestEpoch === authEpoch.current) setCarryResolutionAction(null);
     }
   };
 
@@ -1510,6 +1957,7 @@ export function LetheApp({ services }: { services: Services }) {
       setPreviewMode(false);
       return;
     }
+    const requestEpoch = authEpoch.current;
     setPromotingId(entry.id);
     try {
       const response = await fetch("/api/memories", {
@@ -1517,19 +1965,25 @@ export function LetheApp({ services }: { services: Services }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceId: entry.id, sourceRevision: entry.contentRevision, memories: [candidate] }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok || !data.saved) throw new Error(data.error || "This pattern could not be kept");
       await refreshProfile();
+      if (requestEpoch !== authEpoch.current) return;
       notify("Pattern kept. You can set it down or restore it anytime.");
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       notify(error instanceof Error ? error.message : "This pattern could not be kept", "error");
     } finally {
-      setPromotingId(null);
+      if (requestEpoch === authEpoch.current) setPromotingId(null);
     }
   };
 
-  const askLethe = async (rawQuestion?: string) => {
-    const question = (rawQuestion ?? askDraft).trim();
+  const askLethe = async (
+    rawQuestion?: string,
+    retryEntry?: Extract<ChatEntry, { kind: "advice" }>,
+  ) => {
+    const question = (retryEntry?.question ?? rawQuestion ?? askDraft).trim();
     if (question.length < LETHE_QUESTION_MIN_LENGTH || sending) return;
     if (authStatus !== "signed_in" || !user) {
       setPreviewMode(false);
@@ -1539,34 +1993,46 @@ export function LetheApp({ services }: { services: Services }) {
       setAiOpen(true);
       return;
     }
-    const pinnedSourceId = contextEntry?.id ?? null;
-    const useBrain = brainEnabled;
-    const entryId = crypto.randomUUID();
-    setAdviceEntries((current) => [...current, {
-      id: entryId,
-      kind: "advice",
-      question,
-      pinnedSourceId,
-      brainEnabled: useBrain,
-      status: "loading",
-      recommendation: null,
-      receipt: null,
-      createdAt: new Date().toISOString(),
-    }]);
-    setAskDraft("");
-    setContextEntryId(null);
+    const requestEpoch = authEpoch.current;
+    const pinnedSourceId = retryEntry?.pinnedSourceId ?? contextEntry?.id ?? null;
+    const useBrain = retryEntry?.brainEnabled ?? brainEnabled;
+    const entryId = retryEntry?.id ?? crypto.randomUUID();
+    const requestId = retryEntry?.requestId ?? crypto.randomUUID();
+    if (retryEntry) {
+      setAdviceEntries((current) => current.map((entry) => entry.id === entryId
+        ? { ...entry, status: "loading", error: undefined }
+        : entry));
+    } else {
+      setAdviceEntries((current) => [...current, {
+        id: entryId,
+        kind: "advice",
+        question,
+        pinnedSourceId,
+        brainEnabled: useBrain,
+        status: "loading",
+        recommendation: null,
+        receipt: null,
+        requestId,
+        generation: null,
+        createdAt: new Date().toISOString(),
+      }]);
+      setAskDraft("");
+      setContextEntryId(null);
+    }
     setSending(true);
     try {
       const response = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requestId,
           question,
           pinnedSourceIds: pinnedSourceId ? [pinnedSourceId] : [],
           useBrain,
         }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok || !data.recommendation) {
         if (data.code === "codex_auth_required" || data.code === "codex_gateway_offline") setAiOpen(true);
         throw new Error(data.error || "The perspective could not finish");
@@ -1581,21 +2047,25 @@ export function LetheApp({ services }: { services: Services }) {
         status: "complete",
         recommendation: data.recommendation as BrainRecommendation,
         receipt,
+        requestId,
+        generation: normaliseGeneration(data.generation),
         recommendationId: typeof data.recommendationId === "string" ? data.recommendationId : null,
         persisted: data.persisted === true,
       } as ChatEntry : item));
       settlePresence();
       if (data.persisted === true) void refreshHistory();
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       const message = error instanceof Error ? error.message : "The perspective could not finish";
       setAdviceEntries((current) => current.map((item) => item.id === entryId ? { ...item, status: "error", error: message } as ChatEntry : item));
     } finally {
-      setSending(false);
+      if (requestEpoch === authEpoch.current) setSending(false);
     }
   };
 
   const runCrossing = async (question: string) => {
     if (!question || sending || !lensMemory || authStatus !== "signed_in") return;
+    const requestEpoch = authEpoch.current;
     const entryId = crypto.randomUUID();
     setAdviceEntries((current) => [...current, { id: entryId, kind: "crossing", question, memoryId: lensMemory.id, status: "loading", result: null, createdAt: new Date().toISOString() }]);
     setSending(true);
@@ -1605,16 +2075,18 @@ export function LetheApp({ services }: { services: Services }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, memoryIds: memories.map((memory) => memory.id), releasedMemoryIds: [lensMemory.id], demo: false }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok) throw new Error(data.error || "The perspective check could not finish");
       setAdviceEntries((current) => current.map((item) => item.id === entryId ? { ...item, status: "complete", result: data } as ChatEntry : item));
       settlePresence();
       if (data.persisted) await refreshHistory();
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       const message = error instanceof Error ? error.message : "The perspective check could not finish";
       setAdviceEntries((current) => current.map((item) => item.id === entryId ? { ...item, status: "error", error: message } as ChatEntry : item));
     } finally {
-      setSending(false);
+      if (requestEpoch === authEpoch.current) setSending(false);
     }
   };
 
@@ -1627,38 +2099,46 @@ export function LetheApp({ services }: { services: Services }) {
 
   const persistMemoryChange = async (memory: LetheMemory, status: MemoryStatus) => {
     if (profileMode !== "live" || authStatus !== "signed_in") return;
+    const requestEpoch = authEpoch.current;
     setMemorySaving(true);
     try {
       const response = await fetch(`/api/memories/${memory.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok) throw new Error(data.error || "Pattern could not be updated");
       await refreshProfile();
+      if (requestEpoch !== authEpoch.current) return;
       notify(status === "active" ? "Pattern restored. It may guide future answers." : "Pattern set down. It will not guide new answers.");
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       notify(error instanceof Error ? error.message : "Pattern could not be updated", "error");
     } finally {
-      setMemorySaving(false);
+      if (requestEpoch === authEpoch.current) setMemorySaving(false);
     }
   };
 
   const extractConversation = async (title: string, text: string) => {
     if (authStatus !== "signed_in") return;
+    const requestEpoch = authEpoch.current;
     setImporting(true);
     try {
       const response = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, text, sourceDate: null }) });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok) throw new Error(data.error || "Import failed");
       const extracted = (data.memories as Array<Partial<LetheMemory> & Record<string, unknown>>).map((memory) => normaliseExtractedMemory(memory, title));
       setImportDraft({ title, memories: extracted });
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       notify(error instanceof Error ? error.message : "The import could not finish", "error");
     } finally {
-      setImporting(false);
+      if (requestEpoch === authEpoch.current) setImporting(false);
     }
   };
 
   const saveImportedMemories = async (approved: LetheMemory[]) => {
     if (!importDraft || authStatus !== "signed_in") return;
+    const requestEpoch = authEpoch.current;
     setImporting(true);
     try {
       const response = await fetch("/api/memories", {
@@ -1666,16 +2146,19 @@ export function LetheApp({ services }: { services: Services }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: { title: importDraft.title, sourceType: "conversation", sourceDate: null }, memories: approved.map(serialiseMemory) }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (requestEpoch !== authEpoch.current) return;
       if (!response.ok || !data.saved) throw new Error(data.error || "Chosen patterns could not be saved");
       await refreshProfile();
+      if (requestEpoch !== authEpoch.current) return;
       setImportDraft(null);
       setImportOpen(false);
       notify(`${approved.length} ${approved.length === 1 ? "pattern" : "patterns"} added`);
     } catch (error) {
+      if (requestEpoch !== authEpoch.current) return;
       notify(error instanceof Error ? error.message : "Chosen patterns could not be saved", "error");
     } finally {
-      setImporting(false);
+      if (requestEpoch === authEpoch.current) setImporting(false);
     }
   };
 
@@ -1725,6 +2208,8 @@ export function LetheApp({ services }: { services: Services }) {
       status: "complete",
       recommendation: item.recommendation,
       receipt: item.receipt,
+      requestId: crypto.randomUUID(),
+      generation: item.generation ?? null,
       recommendationId: item.id,
       persisted: true,
       createdAt: item.createdAt,
@@ -1750,15 +2235,19 @@ export function LetheApp({ services }: { services: Services }) {
   const signOut = async () => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase || accountBusy) return;
+    const signingOutUserId = user?.id ?? null;
     setAccountBusy(true);
     const { error } = await supabase.auth.signOut({ scope: "local" });
     setAccountBusy(false);
     if (error) notify(error.message, "error");
+    else if (signingOutUserId) removeStoredJournalDraft(signingOutUserId);
   };
 
   const saveDisplayName = async (displayName: string) => {
+    const requestEpoch = authEpoch.current;
     const response = await fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ displayName }) });
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
+    if (requestEpoch !== authEpoch.current) return;
     if (!response.ok || !data.profile) throw new Error(data.error || "Name could not be saved.");
     setUserProfile(data.profile as UserProfile);
     notify("Display name updated");
@@ -1889,7 +2378,25 @@ export function LetheApp({ services }: { services: Services }) {
               </div>
             </section>
 
+            {partialLoadMessage && (
+              <div className="partial-load-warning" role="status">
+                <Info size={16} />
+                <span>{partialLoadMessage}</span>
+                <button onClick={() => void refreshProfile()} type="button"><RefreshCw size={14} /> Try loading again</button>
+              </div>
+            )}
+
             {composerMode === "journal" ? (
+              <>
+                {dueCarry && (
+                  <DueCarryCard
+                    busyAction={carryResolutionAction}
+                    carry={dueCarry}
+                    onResolve={(action) => void resolveDueCarry(action)}
+                    onResponseChange={setCarryResponse}
+                    response={carryResponse}
+                  />
+                )}
               <section className="journal-timeline" aria-label="Journal entries">
                 {profileMode === "connecting" ? (
                   <div className="journal-loading"><RefreshCw className="spin" size={18} /><span>Opening your recent entries…</span></div>
@@ -1897,13 +2404,17 @@ export function LetheApp({ services }: { services: Services }) {
                   <section className="journal-day" key={day}>
                     <div className="journal-day__heading"><span>{formatRelativeDate(`${day}T12:00:00`)}</span><small>{formatDate(day)}</small></div>
                     <div className="journal-day__entries">
-                      {dayEntries.map((entry) => <JournalEntryCard aiReady={aiReady} entry={entry} key={entry.id} onAsk={askAboutEntry} onPromote={promotePattern} onReflect={(item) => void reflectOnEntry(item)} promoting={promotingId === entry.id} reflecting={reflectingIds.includes(entry.id)} />)}
+                      {dayEntries.map((entry) => {
+                        const entryCarry = carries.find((carry) => carry.sourceId === entry.id && carry.sourceRevision === entry.contentRevision) ?? null;
+                        return <JournalEntryCard aiReady={aiReady} carry={entryCarry} carryBusy={carrySavingSourceId === entry.id} entry={entry} hasDifferentOpenCarry={Boolean(openCarry && openCarry.sourceId !== entry.id)} key={entry.id} onAsk={askAboutEntry} onCarry={(item) => void carryEntryForward(item)} onPromote={promotePattern} onReflect={(item) => void reflectOnEntry(item)} promoting={promotingId === entry.id} reflecting={reflectingIds.includes(entry.id)} />;
+                      })}
                     </div>
                   </section>
                 )) : !profileError ? (
-                  <div className="journal-empty-state"><LetheMark /><h2>Nothing has been set down yet.</h2><p>Begin with one moment from today—important or ordinary.</p></div>
+                  <div className="journal-empty-state"><LetheMark /><h2>Nothing has been set down yet.</h2><p>Write one real moment. Lethe will reflect it, and you can choose one small thing to revisit tomorrow.</p></div>
                 ) : null}
               </section>
+              </>
             ) : (
               <section className="advice-workspace" aria-label="Lethe advice">
                 {!adviceEntries.length ? (
@@ -1916,7 +2427,7 @@ export function LetheApp({ services }: { services: Services }) {
                 ) : (
                   <div className="advice-list">
                     {adviceEntries.map((entry) => entry.kind === "advice"
-                      ? <AdviceCard canCheckPerspective={Boolean(lensMemory) && entry.status === "complete"} entry={entry} key={entry.id} onCheckPerspective={(question) => void runCrossing(question)} />
+                      ? <AdviceCard canCheckPerspective={Boolean(lensMemory) && entry.status === "complete"} entry={entry} key={entry.id} onCheckPerspective={(question) => void runCrossing(question)} onRetry={(failedEntry) => void askLethe(undefined, failedEntry)} />
                       : entry.kind === "crossing"
                         ? <div className="perspective-result" key={entry.id}><CrossingMessage entry={entry} example={false} memories={memories} /></div>
                         : null)}
@@ -1999,7 +2510,7 @@ export function LetheApp({ services }: { services: Services }) {
                 </button>
               </div>
               <p className="capture-privacy"><ShieldCheck size={14} /> {composerMode === "journal"
-                ? "While you write, Lethe turns away. Reflection begins only after you save."
+                ? "While you write, Lethe turns away. Reflection begins only after you save. Draft kept only in this tab until saved."
                 : brainEnabled
                   ? "Every recalled moment will be shown with the answer."
                   : "No journal context will be included with this question."}</p>

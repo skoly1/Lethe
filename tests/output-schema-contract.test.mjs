@@ -62,6 +62,7 @@ const cases = [
       observation: "The public commitment felt harder than the work itself.",
       lesson: "Your hesitation may be about exposure rather than leadership.",
       nextStep: "Try leading one small meeting and notice what feels difficult.",
+      contextInfluences: [],
       memoryCandidate: null,
     },
     invalid: {
@@ -69,6 +70,7 @@ const cases = [
       observation: "The public commitment felt harder than the work itself.",
       lesson: "Your hesitation may be about exposure rather than leadership.",
       nextStep: "Try leading one small meeting.",
+      contextInfluences: [],
       memoryCandidate: null,
       diagnosis: "Fear of leadership",
     },
@@ -135,6 +137,7 @@ test("the gateway accepts every Zod schema Lethe sends to Codex", () => {
 
 test("a recommendation asks the server brain for context instead of trusting browser data", () => {
   const request = RecommendRequestSchema.parse({
+    requestId: "11111111-1111-4111-8111-111111111111",
     question: "What small step should I take next?",
     pinnedSourceIds: ["8e0c0d7d-4c47-4d20-aeb0-cbdf7d677f5e"],
   });

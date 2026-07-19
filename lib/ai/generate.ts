@@ -14,6 +14,12 @@ import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
 
 export type AiProvider = "chatgpt-codex" | "openai-api";
 
+export type AiGeneration<T> = {
+  output: T;
+  provider: AiProvider;
+  model: string;
+};
+
 export class AiProviderError extends Error {
   readonly status: number;
   readonly code: string;
@@ -81,7 +87,7 @@ export async function generateLetheStructured<T>({
   schema: ZodType<T>;
   schemaName: string;
   userId: string;
-}): Promise<{ output: T; provider: AiProvider }> {
+}): Promise<AiGeneration<T>> {
   const instructions = buildLetheInstructions(task, taskInstructions);
   const openai = getOpenAIClient();
   const useCodex = isCodexGatewayConfigured() && (await isCodexPreferred(userId) || !openai);
@@ -94,7 +100,11 @@ export async function generateLetheStructured<T>({
         outputSchema: z.toJSONSchema(schema) as Record<string, unknown>,
         userId,
       });
-      return { output: schema.parse(response.output), provider: "chatgpt-codex" };
+      return {
+        output: schema.parse(response.output),
+        provider: "chatgpt-codex",
+        model: response.model?.trim() || "codex-auto",
+      };
     }
 
     if (!openai) {
@@ -113,7 +123,11 @@ export async function generateLetheStructured<T>({
       text: { format: zodTextFormat(schema, schemaName) },
     });
     if (!response.output_parsed) throw new Error("No structured output returned");
-    return { output: schema.parse(response.output_parsed), provider: "openai-api" };
+    return {
+      output: schema.parse(response.output_parsed),
+      provider: "openai-api",
+      model: response.model?.trim() || getOpenAIModel(),
+    };
   } catch (error) {
     throw normaliseProviderError(error);
   }

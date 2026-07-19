@@ -13,6 +13,7 @@ const LocalDateSchema = z.iso.date();
 
 const JournalCreateSchema = z
   .object({
+    requestId: z.string().uuid(),
     content: z
       .string()
       .max(50_000)
@@ -27,30 +28,36 @@ const JournalQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
+const PRIVATE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+  Vary: "Cookie",
+};
+
+function privateJson(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: PRIVATE_HEADERS });
+}
+
 function authFailure(
   failure: Extract<
     Awaited<ReturnType<typeof getVerifiedSupabaseUser>>,
     { ok: false }
   >,
 ) {
-  return NextResponse.json(
-    { error: failure.message, code: failure.code },
-    { status: failure.status, headers: { "Cache-Control": "no-store" } },
-  );
+  return privateJson({ error: failure.message, code: failure.code }, failure.status);
 }
 
 export async function GET(request: Request) {
+  const auth = await getVerifiedSupabaseUser();
+  if (!auth.ok) return authFailure(auth);
+
   const url = new URL(request.url);
   const queryParams = JournalQuerySchema.safeParse({
     date: url.searchParams.get("date") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
   });
   if (!queryParams.success) {
-    return NextResponse.json({ error: "Journal filters are invalid." }, { status: 400 });
+    return privateJson({ error: "Journal filters are invalid." }, 400);
   }
-
-  const auth = await getVerifiedSupabaseUser();
-  if (!auth.ok) return authFailure(auth);
 
   let query = auth.supabase
     .from("sources")
@@ -68,64 +75,79 @@ export async function GET(request: Request) {
   const { data, error } = await query;
   if (error) {
     console.error("Journal lookup failed", error);
-    return NextResponse.json(
-      { error: "Your journal could not be loaded." },
-      { status: 500 },
+    return privateJson(
+      { error: "Your journal could not be loaded.", code: "journal_load_failed" },
+      500,
     );
   }
 
-  return NextResponse.json(
-    {
-      entries: (data ?? []).map((row) =>
-        normaliseJournalEntry(row as unknown as JournalSourceRow),
-      ),
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return privateJson({
+    entries: (data ?? []).map((row) =>
+      normaliseJournalEntry(row as unknown as JournalSourceRow),
+    ),
+  });
 }
 
 export async function POST(request: Request) {
+  const auth = await getVerifiedSupabaseUser();
+  if (!auth.ok) return authFailure(auth);
+
   const parsed = JournalCreateSchema.safeParse(
     await request.json().catch(() => null),
   );
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Write at least a short journal entry." },
-      { status: 400 },
+    return privateJson(
+      { error: "Write at least a short journal entry.", code: "journal_request_invalid" },
+      400,
     );
   }
-
-  const auth = await getVerifiedSupabaseUser();
-  if (!auth.ok) return authFailure(auth);
 
   const sourceDate = parsed.data.sourceDate ?? new Date().toISOString().slice(0, 10);
   const title = parsed.data.title ?? `Journal / ${sourceDate}`;
-  const { data, error } = await auth.supabase
-    .from("sources")
-    .insert({
-      user_id: auth.user.id,
-      title,
-      source_type: "journal",
-      source_date: sourceDate,
-      content: parsed.data.content,
-      metadata: {},
-      content_revision: 1,
-      reflected_revision: null,
-      reflection: null,
-    })
-    .select(JOURNAL_SOURCE_SELECT)
-    .single();
+  const { data, error } = await auth.supabase.rpc("create_journal_entry", {
+    p_content: parsed.data.content,
+    p_source_date: sourceDate,
+    p_title: title,
+    p_client_request_id: parsed.data.requestId,
+  });
 
   if (error) {
     console.error("Journal save failed", error);
-    return NextResponse.json(
-      { error: "Your journal entry could not be saved." },
-      { status: 500 },
+    if (error.code === "23505") {
+      return privateJson(
+        {
+          error: "That save request was already used for a different journal entry.",
+          code: "journal_request_conflict",
+        },
+        409,
+      );
+    }
+    if (error.code === "22023") {
+      return privateJson(
+        { error: "The journal entry is invalid.", code: "journal_request_invalid" },
+        400,
+      );
+    }
+    return privateJson(
+      { error: "Your journal entry could not be saved.", code: "journal_save_failed" },
+      503,
     );
   }
 
-  return NextResponse.json(
-    { entry: normaliseJournalEntry(data as unknown as JournalSourceRow) },
-    { status: 201, headers: { "Cache-Control": "no-store" } },
+  const row = Array.isArray(data) ? data[0] : null;
+  if (!row || typeof row !== "object") {
+    console.error("Journal save returned no source row");
+    return privateJson(
+      { error: "Your journal entry could not be confirmed.", code: "journal_save_unconfirmed" },
+      503,
+    );
+  }
+
+  return privateJson(
+    {
+      entry: normaliseJournalEntry(row as unknown as JournalSourceRow),
+      requestId: parsed.data.requestId,
+    },
+    201,
   );
 }

@@ -2,8 +2,8 @@
 
 import type { User } from "@supabase/supabase-js";
 import {
+  ArrowDown,
   ArrowUp,
-  Brain,
   Robot as Bot,
   BookOpen,
   CalendarBlank as CalendarDays,
@@ -27,7 +27,6 @@ import {
   ArrowCounterClockwise as RotateCcw,
   ShieldCheck,
   Sparkle as Sparkles,
-  Trash as Trash2,
   UserCircle as UserRound,
   Waves,
   X,
@@ -63,7 +62,10 @@ type Services = {
 type ProfileMode = "connecting" | "live" | "empty" | "example" | "error";
 type AuthStatus = "checking" | "signed_in" | "signed_out" | "unconfigured";
 type ComposerMode = "journal" | "ask" | "remember";
-const LETHE_TURN_DURATION = 1_280;
+type LethePresenceState = "withdrawn" | "listening" | "pondering" | "settling";
+type ToastTone = "success" | "error" | "neutral";
+type AppToast = { message: string; tone: ToastTone };
+const LETHE_TURN_DURATION = 1_080;
 type AiConnectionStatus =
   | "checking"
   | "connecting"
@@ -413,12 +415,12 @@ function AdviceCard({
   if (entry.status === "loading") {
     return (
       <article className="advice-card advice-card--loading" role="status">
-        <span className="advice-card__icon">{entry.brainEnabled ? <Brain size={18} /> : <Compass size={18} />}</span>
+        <span className="advice-card__icon">{entry.brainEnabled ? <Waves size={18} /> : <Compass size={18} />}</span>
         <div>
-          <strong>Finding a useful next step…</strong>
+          <strong>Separating the pattern from the next step…</strong>
           <p>{entry.brainEnabled
-            ? "Lethe is recalling a few relevant moments from across your journal."
-            : "Lethe is answering without searching your journal."}</p>
+            ? "Looking across only the moments relevant to this question."
+            : "Answering from the question alone, without journal context."}</p>
         </div>
       </article>
     );
@@ -455,10 +457,10 @@ function AdviceCard({
       {entry.receipt && (
         <details className="brain-receipt">
           <summary>
-            <span><Brain size={16} /><strong>What Lethe remembered</strong></span>
+            <span><Waves size={16} /><strong>What Lethe recalled</strong></span>
             <span>{entry.receipt.enabled
               ? `${entry.receipt.items.length} ${entry.receipt.items.length === 1 ? "moment" : "moments"}`
-              : entry.receipt.items.length ? "Pinned only" : "Brain off"}<ChevronDown size={16} /></span>
+              : entry.receipt.items.length ? "Pinned only" : "Recall off"}<ChevronDown size={16} /></span>
           </summary>
           {entry.receipt.items.length ? (
             <div className="brain-receipt__items">
@@ -467,14 +469,14 @@ function AdviceCard({
                   <div className="brain-receipt__item-heading">
                     <span>
                       {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
-                      <strong>{item.kind === "journal" ? "Journal moment" : item.kind === "pattern" ? "Approved pattern" : "Past Lethe advice"}</strong>
+                      <strong>{item.kind === "journal" ? "Journal moment" : item.kind === "pattern" ? "Approved pattern" : "Earlier perspective"}</strong>
                     </span>
                     <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
                   </div>
                   <p>{item.excerpt}</p>
                   {item.explanation && (
                     <div className="brain-receipt__influence">
-                      <span>{item.effect === "cautions" ? "Caution" : item.effect === "supports" ? "Material influence" : "Background"}</span>
+                      <span>{item.effect === "cautions" ? "Added caution" : item.effect === "supports" ? "Shaped the answer" : "Considered"}</span>
                       <p>{item.explanation}</p>
                     </div>
                   )}
@@ -484,13 +486,13 @@ function AdviceCard({
           ) : entry.receipt.enabled ? (
             <p className="brain-receipt__empty">No personal moment was relevant enough to include, so this answer used general reasoning.</p>
           ) : (
-            <p className="brain-receipt__empty">Automatic recall was off for this question. Lethe did not search your journal.</p>
+            <p className="brain-receipt__empty">Recall was off. No journal context was included.</p>
           )}
           <p className="brain-receipt__note"><ShieldCheck size={14} /> {entry.receipt.enabled
-            ? "Your full journal stayed in Lethe. Only the moments listed here were sent with this question."
+            ? "Only the moments listed here were included with your question."
             : entry.receipt.items.length
-              ? "Automatic recall was off. Only the journal moment you explicitly pinned was sent with this question."
-              : "Automatic recall was off. No journal context was sent with this question."}</p>
+              ? "Only the journal moment you pinned was included."
+              : "No journal context was included."}</p>
         </details>
       )}
       {canCheckPerspective && (
@@ -534,17 +536,17 @@ function JournalEntryCard({
         </div>
       ) : entry.reflection ? (
         <div className="journal-reflection">
-          <div className="journal-reflection__heading"><Lightbulb size={16} /><span>A gentle reflection</span></div>
+          <div className="journal-reflection__heading"><Lightbulb size={16} /><span>What may matter here</span></div>
           <p className="journal-reflection__summary">{entry.reflection.summary}</p>
           <dl>
             <div><dt>What I notice</dt><dd>{entry.reflection.observation}</dd></div>
-            <div><dt>Possible lesson</dt><dd>{entry.reflection.lesson}</dd></div>
-            <div className="journal-reflection__next"><dt>One small next step</dt><dd>{entry.reflection.nextStep}</dd></div>
+            <div><dt>What may be worth keeping</dt><dd>{entry.reflection.lesson}</dd></div>
+            <div className="journal-reflection__next"><dt>One thing to try</dt><dd>{entry.reflection.nextStep}</dd></div>
           </dl>
           {entry.reflectionReceipt && entry.reflectionReceipt.items.length > 0 && (
             <details className="brain-receipt brain-receipt--reflection">
               <summary>
-                <span><Brain size={15} /><strong>Context behind this reflection</strong></span>
+                <span><Waves size={15} /><strong>Context behind this reflection</strong></span>
                 <span>{entry.reflectionReceipt.items.length} recalled<ChevronDown size={15} /></span>
               </summary>
               <div className="brain-receipt__items">
@@ -553,7 +555,7 @@ function JournalEntryCard({
                     <div className="brain-receipt__item-heading">
                       <span>
                         {item.kind === "journal" ? <Feather size={14} /> : item.kind === "pattern" ? <Waves size={14} /> : <History size={14} />}
-                        <strong>{item.kind === "journal" ? "Earlier journal moment" : item.kind === "pattern" ? "Approved pattern" : "Past Lethe advice"}</strong>
+                        <strong>{item.kind === "journal" ? "Earlier journal moment" : item.kind === "pattern" ? "Approved pattern" : "Earlier perspective"}</strong>
                       </span>
                       <small>{item.kind === "prior_advice" ? "past reflection" : item.occurredAt ? formatDate(item.occurredAt) : item.selectionReason}</small>
                     </div>
@@ -574,7 +576,7 @@ function JournalEntryCard({
             )}
           </div>
           {entry.reflection.memoryCandidate && !kept && (
-            <p className="journal-reflection__candidate">Suggested pattern: “{entry.reflection.memoryCandidate.claim}”</p>
+            <p className="journal-reflection__candidate">A pattern you may want to keep: “{entry.reflection.memoryCandidate.claim}”</p>
           )}
         </div>
       ) : (
@@ -614,12 +616,12 @@ function HistoryDrawer({
   if (!open) return null;
   return (
     <div className="drawer-layer" role="presentation" onMouseDown={onClose}>
-      <aside className="drawer drawer--history" aria-label="Past advice" onMouseDown={(event) => event.stopPropagation()}>
+      <aside aria-labelledby="past-perspectives-title" aria-modal="true" className="drawer drawer--history" onMouseDown={(event) => event.stopPropagation()} role="dialog">
         <div className="drawer__header">
-          <div><span>Saved reflections</span><h2>Past advice</h2></div>
-          <button aria-label="Close past advice" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
+          <div><span>Saved answers</span><h2 id="past-perspectives-title">Past perspectives</h2></div>
+          <button aria-label="Close past perspectives" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
-        <button className="new-chat-button" onClick={onNewChat} type="button"><MessageSquarePlus size={18} /> Ask something new</button>
+        <button className="new-chat-button" onClick={onNewChat} type="button"><MessageSquarePlus size={18} /> Ask a new question</button>
         <div className="history-drawer-list">
           {advice.map((item) => (
             <button key={item.id} onClick={() => onSelectAdvice(item)} type="button">
@@ -634,10 +636,10 @@ function HistoryDrawer({
             </button>
           ))}
           {!advice.length && !history.length && (
-            <div className="drawer-empty"><Clock3 size={22} /><p>Your saved advice will appear here, separate from your journal.</p></div>
+            <div className="drawer-empty"><Clock3 size={22} /><p>Your saved perspectives will appear here. Your journal remains separate.</p></div>
           )}
         </div>
-        <p className="drawer-footnote"><History size={15} /> Past reflections help Lethe follow the thread, but they never become facts about you.</p>
+        <p className="drawer-footnote"><History size={15} /> Earlier perspectives support continuity; they are never treated as facts about you.</p>
       </aside>
     </div>
   );
@@ -687,27 +689,27 @@ function BrainDrawer({
   ).length;
   return (
     <div className="drawer-layer" role="presentation" onMouseDown={onClose}>
-      <aside className="drawer drawer--memory" aria-label="Lethe brain" onMouseDown={(event) => event.stopPropagation()}>
+      <aside aria-labelledby="recall-title" aria-modal="true" className="drawer drawer--memory" onMouseDown={(event) => event.stopPropagation()} role="dialog">
         <div className="drawer__header">
-          <div><span>What Lethe can recall</span><h2>Your memory river</h2></div>
-          <button aria-label="Close brain" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
+          <div><span>Recall</span><h2 id="recall-title">What Lethe can recall</h2></div>
+          <button aria-label="Close recall" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
-        <p className="drawer-intro">Lethe can search your journal, then carry only a few relevant moments into a reflection.</p>
+        <p className="drawer-intro">When recall is on, Lethe selects a few relevant moments. Every answer shows exactly what was included.</p>
 
         <button aria-checked={brainEnabled} className="brain-recall-toggle" onClick={onToggleBrain} role="switch" type="button">
-          <span className="brain-recall-toggle__icon"><Brain size={17} /></span>
+          <span className="brain-recall-toggle__icon"><Waves size={17} /></span>
           <span><strong>Recall relevant moments</strong><small>{brainEnabled ? "On for this session" : "Off for this session"}</small></span>
           <span aria-hidden="true" className="brain-recall-toggle__switch"><span /></span>
         </button>
 
-        <p className="brain-count-summary" aria-label="Memory contents">
+        <p className="brain-count-summary" aria-label="Recall contents">
           <span><strong>{journalCount}</strong> journal {journalCount === 1 ? "moment" : "moments"}</span>
           <span><strong>{activePatternCount}</strong> chosen {activePatternCount === 1 ? "pattern" : "patterns"}</span>
           <span><strong>{adviceCount}</strong> past {adviceCount === 1 ? "reflection" : "reflections"}</span>
         </p>
 
         <details className="brain-layers">
-          <summary>What Lethe carries forward <ChevronDown size={15} /></summary>
+          <summary>What recall can include <ChevronDown size={15} /></summary>
           <div><Feather size={14} /><span><strong>Journal moments</strong><small>Your original words and experiences</small></span></div>
           <div><Waves size={14} /><span><strong>Chosen patterns</strong><small>Working lessons you approved</small></span></div>
           <div><History size={14} /><span><strong>Past reflections</strong><small>Used for continuity, never as a fact</small></span></div>
@@ -742,7 +744,7 @@ function BrainDrawer({
                     <p>{memory.context || memory.detail}</p>
                     {memory.evidence[0] && <blockquote>“{memory.evidence[0].excerpt}”<cite>{memory.evidence[0].sourceTitle} / {formatDate(memory.evidence[0].observedAt)}</cite></blockquote>}
                     {profileMode === "live" && (
-                      <button disabled={saving} onClick={() => onChangeStatus(memory, "released")} type="button"><Trash2 size={15} /> Set this pattern down</button>
+                      <button disabled={saving} onClick={() => onChangeStatus(memory, "released")} type="button"><ArrowDown size={15} /> Set this pattern down</button>
                     )}
                   </div>
                 )}
@@ -817,23 +819,25 @@ function ImportDialog({
             }} />
             <div className="modal-actions">
               <button className="secondary-action" onClick={() => fileRef.current?.click()} type="button"><Paperclip size={17} /> Choose file</button>
-              <button className="primary-action" disabled={busy || !aiReady || text.trim().length < LETHE_IMPORT_MIN_LENGTH} onClick={() => onExtract(title.trim(), text.trim())} type="button">{busy ? <RefreshCw className="spin" size={17} /> : <Sparkles size={17} />} Find patterns</button>
+              <button className="primary-action" disabled={busy || !aiReady || text.trim().length < LETHE_IMPORT_MIN_LENGTH} onClick={() => onExtract(title.trim(), text.trim())} type="button">{busy ? <RefreshCw className="spin" size={17} /> : <Sparkles size={17} />} {busy ? "Reading for durable patterns…" : "Find durable patterns"}</button>
             </div>
           </>
         ) : (
           <>
-            <p className="modal-intro">Select only the working beliefs you want Lethe to carry into future reflections.</p>
-            <div className="import-review-list">
+            {draft.memories.length ? <p className="modal-intro">Select only the patterns you want Lethe to carry into future reflections.</p> : (
+              <div className="import-empty-state"><LetheMark /><strong>Nothing durable stood out.</strong><p>That does not make the note unimportant. It means Lethe found no pattern worth carrying into future answers.</p></div>
+            )}
+            {draft.memories.length > 0 && <div className="import-review-list">
               {draft.memories.map((memory) => (
                 <label key={memory.id}>
                   <input checked={approvedIds.includes(memory.id)} onChange={() => setApprovedIds((current) => current.includes(memory.id) ? current.filter((id) => id !== memory.id) : [...current, memory.id])} type="checkbox" />
                   <span><strong>{memory.claim}</strong><small>{memory.detail}</small></span>
                 </label>
               ))}
-            </div>
+            </div>}
             <div className="modal-actions">
-              <button className="secondary-action" onClick={onBack} type="button">Back</button>
-              <button className="primary-action" disabled={busy || !approved.length} onClick={() => onSave(approved)} type="button">{busy ? <RefreshCw className="spin" size={17} /> : <Check size={17} />} Save {approved.length || ""} {approved.length === 1 ? "pattern" : "patterns"}</button>
+              <button className="secondary-action" onClick={onBack} type="button">{draft.memories.length ? "Back" : "Try another note"}</button>
+              {draft.memories.length > 0 && <button className="primary-action" disabled={busy || !approved.length} onClick={() => onSave(approved)} type="button">{busy ? <RefreshCw className="spin" size={17} /> : <Check size={17} />} Save {approved.length || ""} {approved.length === 1 ? "pattern" : "patterns"}</button>}
             </div>
           </>
         )}
@@ -1056,21 +1060,33 @@ export function LetheApp({ services }: { services: Services }) {
     connected: false,
     status: services.codex ? "checking" : services.openai ? "api" : "unavailable",
   }));
-  const [toast, setToast] = useState<string | null>(null);
-  const isLetheListening = composerMode === "ask";
+  const [toast, setToast] = useState<AppToast | null>(null);
+  const [presenceSettling, setPresenceSettling] = useState(false);
+  const lethePresenceState: LethePresenceState = presenceSettling
+    ? "settling"
+    : sending || reflectingIds.length > 0
+      ? "pondering"
+      : composerMode === "ask"
+        ? "listening"
+        : "withdrawn";
+  const isLetheFacing = lethePresenceState !== "withdrawn";
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
+  const presenceTimer = useRef<number | null>(null);
   const authEpoch = useRef(0);
   const authIdentity = useRef<string | null | undefined>(undefined);
   const turnFrameRefs = useRef<Array<HTMLImageElement | null>>([]);
   const turnAnimations = useRef<Animation[]>([]);
-  const initialListening = useRef(isLetheListening);
+  const initialFacing = useRef(isLetheFacing);
+  const facingRef = useRef(isLetheFacing);
+
+  useEffect(() => {
+    facingRef.current = isLetheFacing;
+  }, [isLetheFacing]);
 
   useLayoutEffect(() => {
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (motionQuery.matches) return;
-
     const frames = turnFrameRefs.current;
     if (frames.length !== 3 || frames.some((frame) => !frame || typeof frame.animate !== "function")) return;
 
@@ -1104,22 +1120,39 @@ export function LetheApp({ services }: { services: Services }) {
       });
 
       animation.pause();
-      animation.currentTime = initialListening.current ? LETHE_TURN_DURATION : 0;
+      animation.currentTime = initialFacing.current ? LETHE_TURN_DURATION : 0;
       return animation;
     });
 
+    const snapToPreference = () => {
+      if (!motionQuery.matches) return;
+      for (const animation of turnAnimations.current) {
+        animation.pause();
+        animation.currentTime = facingRef.current ? LETHE_TURN_DURATION : 0;
+      }
+    };
+    motionQuery.addEventListener("change", snapToPreference);
+    snapToPreference();
+
     return () => {
+      motionQuery.removeEventListener("change", snapToPreference);
       turnAnimations.current.forEach((animation) => animation.cancel());
       turnAnimations.current = [];
     };
   }, [authStatus, previewMode]);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     for (const animation of turnAnimations.current) {
+      if (reduceMotion) {
+        animation.pause();
+        animation.updatePlaybackRate(isLetheFacing ? 1 : -1);
+        animation.finish();
+        continue;
+      }
       const currentTime = Number(animation.currentTime ?? 0);
-      const alreadyAtTarget = isLetheListening
+      const alreadyAtTarget = isLetheFacing
         ? currentTime >= LETHE_TURN_DURATION
         : currentTime <= 0;
 
@@ -1128,15 +1161,26 @@ export function LetheApp({ services }: { services: Services }) {
         continue;
       }
 
-      animation.updatePlaybackRate(isLetheListening ? 1 : -1);
+      animation.updatePlaybackRate(isLetheFacing ? 1 : -1);
       animation.play();
     }
-  }, [isLetheListening]);
+  }, [isLetheFacing]);
 
-  const notify = useCallback((message: string) => {
-    setToast(message);
+  const notify = useCallback((message: string, tone: ToastTone = "success") => {
+    setToast({ message, tone });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3800);
+  }, []);
+
+  const settlePresence = useCallback(() => {
+    setPresenceSettling(true);
+    if (presenceTimer.current) window.clearTimeout(presenceTimer.current);
+    presenceTimer.current = window.setTimeout(() => setPresenceSettling(false), 960);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    if (presenceTimer.current) window.clearTimeout(presenceTimer.current);
   }, []);
 
   const clearPrivateState = useCallback(() => {
@@ -1300,7 +1344,7 @@ export function LetheApp({ services }: { services: Services }) {
       setAiConnection({ connected: false, status: services.openai ? "api" : "disconnected" });
       notify("ChatGPT disconnected");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "ChatGPT could not be disconnected.");
+      notify(error instanceof Error ? error.message : "ChatGPT could not be disconnected.", "error");
     } finally {
       setAiBusy(false);
     }
@@ -1375,7 +1419,8 @@ export function LetheApp({ services }: { services: Services }) {
 
   useEffect(() => {
     if (composerMode !== "ask" || !adviceEntries.length) return;
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "end" });
   }, [adviceEntries, composerMode]);
 
   const activeMemories = useMemo(
@@ -1414,9 +1459,10 @@ export function LetheApp({ services }: { services: Services }) {
       }
       const reflected = normaliseJournalEntry(data.entry as Record<string, unknown>);
       setJournalEntries((current) => current.map((item) => item.id === reflected.id ? reflected : item));
+      settlePresence();
     } catch (error) {
-      if (!quiet) notify(error instanceof Error ? error.message : "Reflection could not finish");
-      else notify("Your entry is safe. Reflection can be added later.");
+      if (!quiet) notify(error instanceof Error ? error.message : "Reflection could not finish", "error");
+      else notify("Your entry was saved. The reflection can be added later.", "neutral");
     } finally {
       setReflectingIds((current) => current.filter((id) => id !== entry.id));
     }
@@ -1451,7 +1497,7 @@ export function LetheApp({ services }: { services: Services }) {
       notify(aiReady ? "Saved to today. Looking for one useful reflection…" : "Saved to today");
       if (aiReady) void reflectOnEntry(saved, true);
     } catch (error) {
-      notify(error instanceof Error ? error.message : "This entry could not be saved");
+      notify(error instanceof Error ? error.message : "This entry could not be saved", "error");
     } finally {
       setSending(false);
     }
@@ -1476,7 +1522,7 @@ export function LetheApp({ services }: { services: Services }) {
       await refreshProfile();
       notify("Pattern kept. You can set it down or restore it anytime.");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "This pattern could not be kept");
+      notify(error instanceof Error ? error.message : "This pattern could not be kept", "error");
     } finally {
       setPromotingId(null);
     }
@@ -1538,6 +1584,7 @@ export function LetheApp({ services }: { services: Services }) {
         recommendationId: typeof data.recommendationId === "string" ? data.recommendationId : null,
         persisted: data.persisted === true,
       } as ChatEntry : item));
+      settlePresence();
       if (data.persisted === true) void refreshHistory();
     } catch (error) {
       const message = error instanceof Error ? error.message : "The perspective could not finish";
@@ -1561,6 +1608,7 @@ export function LetheApp({ services }: { services: Services }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "The perspective check could not finish");
       setAdviceEntries((current) => current.map((item) => item.id === entryId ? { ...item, status: "complete", result: data } as ChatEntry : item));
+      settlePresence();
       if (data.persisted) await refreshHistory();
     } catch (error) {
       const message = error instanceof Error ? error.message : "The perspective check could not finish";
@@ -1585,9 +1633,9 @@ export function LetheApp({ services }: { services: Services }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Pattern could not be updated");
       await refreshProfile();
-      notify(status === "active" ? "Pattern restored" : "Pattern set down");
+      notify(status === "active" ? "Pattern restored. It may guide future answers." : "Pattern set down. It will not guide new answers.");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Pattern could not be updated");
+      notify(error instanceof Error ? error.message : "Pattern could not be updated", "error");
     } finally {
       setMemorySaving(false);
     }
@@ -1603,7 +1651,7 @@ export function LetheApp({ services }: { services: Services }) {
       const extracted = (data.memories as Array<Partial<LetheMemory> & Record<string, unknown>>).map((memory) => normaliseExtractedMemory(memory, title));
       setImportDraft({ title, memories: extracted });
     } catch (error) {
-      notify(error instanceof Error ? error.message : "The import could not finish");
+      notify(error instanceof Error ? error.message : "The import could not finish", "error");
     } finally {
       setImporting(false);
     }
@@ -1625,7 +1673,7 @@ export function LetheApp({ services }: { services: Services }) {
       setImportOpen(false);
       notify(`${approved.length} ${approved.length === 1 ? "pattern" : "patterns"} added`);
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Chosen patterns could not be saved");
+      notify(error instanceof Error ? error.message : "Chosen patterns could not be saved", "error");
     } finally {
       setImporting(false);
     }
@@ -1705,7 +1753,7 @@ export function LetheApp({ services }: { services: Services }) {
     setAccountBusy(true);
     const { error } = await supabase.auth.signOut({ scope: "local" });
     setAccountBusy(false);
-    if (error) notify(error.message);
+    if (error) notify(error.message, "error");
   };
 
   const saveDisplayName = async (displayName: string) => {
@@ -1755,6 +1803,13 @@ export function LetheApp({ services }: { services: Services }) {
   const questionTooShort = composerMode === "ask"
     && trimmedDraft.length > 0
     && trimmedDraft.length < LETHE_QUESTION_MIN_LENGTH;
+  const presenceCue = lethePresenceState === "pondering"
+    ? "Lethe is considering"
+    : lethePresenceState === "settling"
+      ? "The water settles"
+      : lethePresenceState === "listening"
+        ? "Lethe is listening"
+        : "Lethe looks away";
 
   if (authStatus === "checking") {
     return <main className="auth-shell auth-shell--loading"><div className="auth-loading"><LetheMark /><RefreshCw className="spin" size={18} /><p>Opening your private Lethe journal…</p></div></main>;
@@ -1763,7 +1818,7 @@ export function LetheApp({ services }: { services: Services }) {
   if (!user && !previewMode) return <AuthGate configured={authStatus !== "unconfigured"} onPreview={enterPreview} />;
 
   return (
-    <div className="journal-app" data-lethe-presence={isLetheListening ? "listening" : "withdrawn"}>
+    <div className="journal-app" data-lethe-presence={lethePresenceState}>
       <div className="lethe-presence" aria-hidden="true">
         <div className="lethe-presence__art">
           <Image
@@ -1772,21 +1827,21 @@ export function LetheApp({ services }: { services: Services }) {
             fill
             priority
             sizes="100vw"
-            src="/lethe-presence-withdrawn.jpg"
+            src="/lethe-presence-withdrawn.webp"
             unoptimized
           />
           <div className="lethe-presence__turn-stack">
             {[
-              "/lethe-presence-turn-01.jpg",
-              "/lethe-presence-turn-02.jpg",
-              "/lethe-presence-listening.jpg",
+              "/lethe-presence-turn-01.webp",
+              "/lethe-presence-turn-02.webp",
+              "/lethe-presence-listening.webp",
             ].map((src, index) => (
               <Image
                 alt=""
                 className={`lethe-presence__scene lethe-presence__pose lethe-presence__pose--${index + 1}`}
                 fill
                 key={src}
-                loading="eager"
+                loading="lazy"
                 ref={(node) => {
                   turnFrameRefs.current[index] = node;
                 }}
@@ -1797,6 +1852,9 @@ export function LetheApp({ services }: { services: Services }) {
             ))}
           </div>
         </div>
+        <span className="lethe-presence__aura" />
+        <span className="lethe-presence__current lethe-presence__current--upper" />
+        <span className="lethe-presence__current lethe-presence__current--lower" />
         <span className="lethe-presence__mist" />
       </div>
 
@@ -1806,7 +1864,7 @@ export function LetheApp({ services }: { services: Services }) {
           <button className="journal-brand" onClick={openJournal} type="button"><AssistantMark /><span><strong>Lethe</strong><small>ΛΗΘΗ</small></span></button>
         </div>
         <div className="journal-header__right">
-          <button aria-label={`Open Lethe brain with ${brainJournalCount} journal moments and ${brainPatternCount} chosen patterns`} className="patterns-button" onClick={() => setMemoryOpen(true)} type="button"><Waves size={17} /><span>Brain</span></button>
+          <button aria-label={`Open recall with ${brainJournalCount} journal moments and ${brainPatternCount} chosen patterns`} className="patterns-button" onClick={() => setMemoryOpen(true)} type="button"><Waves size={17} /><span>Recall</span></button>
           <button aria-label={user ? "Open your account" : "Sign in"} className="account-button" onClick={() => user ? setAccountOpen(true) : setPreviewMode(false)} type="button">{user ? accountInitial : <UserRound size={17} />}</button>
         </div>
       </header>
@@ -1820,13 +1878,13 @@ export function LetheApp({ services }: { services: Services }) {
                 <h1>{profileError
                   ? "Your journal didn’t load."
                   : composerMode === "ask"
-                    ? `What do you want to understand${user ? `, ${firstName}` : ""}?`
-                    : `What is moving through you today${user ? `, ${firstName}` : ""}?`}</h1>
+                    ? `What would you like to see more clearly${user ? `, ${firstName}` : ""}?`
+                    : `What stayed with you today${user ? `, ${firstName}` : ""}?`}</h1>
                 <span>{profileError
-                  ? "Your account is safe. Try loading your private entries again."
+                  ? "Your journal could not be loaded. Nothing was changed."
                   : composerMode === "ask"
-                    ? "Ask one real question. You choose whether Lethe recalls your journal."
-                    : "Set down the moment as it happened. Keep what matters."}</span>
+                    ? "Ask one real question. Recall stays in your hands."
+                    : "Set down what happened in your own words. Reflection comes after."}</span>
                 {profileError && <button className="text-action" onClick={() => void refreshProfile()} type="button"><RefreshCw size={15} /> Try loading again</button>}
               </div>
             </section>
@@ -1843,7 +1901,7 @@ export function LetheApp({ services }: { services: Services }) {
                     </div>
                   </section>
                 )) : !profileError ? (
-                  <div className="journal-empty-state"><LetheMark /><h2>The river is quiet.</h2><p>Begin with one moment you keep replaying, however small.</p></div>
+                  <div className="journal-empty-state"><LetheMark /><h2>Nothing has been set down yet.</h2><p>Begin with one moment from today—important or ordinary.</p></div>
                 ) : null}
               </section>
             ) : (
@@ -1876,10 +1934,12 @@ export function LetheApp({ services }: { services: Services }) {
             {authStatus === "signed_in" && composerMode === "ask" && !aiReady && <div className="connection-banner"><Bot size={17} /><span>Connect ChatGPT to get a private reflection. Journal entries can still be saved without AI.</span><button onClick={() => setAiOpen(true)} type="button">Connect</button></div>}
 
             <section className={`journal-capture journal-capture--${composerMode}`} aria-label={composerMode === "journal" ? "Add to today" : "Ask Lethe"}>
+              <span aria-hidden="true" className="capture-current" />
               <div className="capture-tabs" role="tablist" aria-label="Choose what to do">
                 <button aria-selected={composerMode === "journal"} onClick={() => switchMode("journal")} role="tab" type="button"><Feather size={16} weight="duotone" /> Journal</button>
                 <button aria-selected={composerMode === "ask"} onClick={() => switchMode("ask")} role="tab" type="button"><Compass size={16} weight="duotone" /> Ask Lethe</button>
               </div>
+              <p aria-live="polite" className={`capture-presence capture-presence--${lethePresenceState}`}><span aria-hidden="true" />{presenceCue}</p>
 
               <div className={`capture-body capture-body--${composerMode}`} key={composerMode}>
                 {composerMode === "ask" && (
@@ -1917,7 +1977,7 @@ export function LetheApp({ services }: { services: Services }) {
                       submitComposer();
                     }
                   }}
-                  placeholder={composerMode === "journal" ? "Leave a moment here…" : "What are you trying to understand?"}
+                  placeholder={composerMode === "journal" ? "Write the moment as it happened…" : "What are you trying to understand?"}
                   ref={composerRef}
                   rows={2}
                   value={draft}
@@ -1930,7 +1990,7 @@ export function LetheApp({ services }: { services: Services }) {
                   {composerMode === "journal" ? (
                     <button className="capture-secondary" onClick={openImport} type="button"><FileUp size={16} /> Import</button>
                   ) : (
-                    <button className="capture-secondary" onClick={() => setMemoryOpen(true)} type="button"><Waves size={16} /> Memory</button>
+                    <button className="capture-secondary" onClick={() => setMemoryOpen(true)} type="button"><Waves size={16} /> Recall</button>
                   )}
                 </div>
                 <button aria-label={composerMode === "journal" ? "Save journal entry" : "Ask Lethe"} className="capture-submit" disabled={!trimmedDraft || questionTooShort || sending || profileMode === "connecting"} onClick={submitComposer} type="button">
@@ -1939,10 +1999,10 @@ export function LetheApp({ services }: { services: Services }) {
                 </button>
               </div>
               <p className="capture-privacy"><ShieldCheck size={14} /> {composerMode === "journal"
-                ? "Private by default. You choose what Lethe carries forward."
+                ? "While you write, Lethe turns away. Reflection begins only after you save."
                 : brainEnabled
-                  ? "Only the recalled moments shown in the answer leave your journal with this question."
-                  : "Your journal will not be searched for this question."}</p>
+                  ? "Every recalled moment will be shown with the answer."
+                  : "No journal context will be included with this question."}</p>
             </section>
           </div>
         </div>
@@ -1954,7 +2014,7 @@ export function LetheApp({ services }: { services: Services }) {
       <AiConnectionDialog busy={aiBusy} connection={aiConnection} deviceLogin={deviceLogin} onClose={() => setAiOpen(false)} onConnect={() => void startChatGptLogin()} onDisconnect={() => void disconnectChatGpt()} open={aiOpen} services={services} />
       {user && <AccountDialog aiConnected={aiConnection.status === "connected"} aiLabel={aiLabel} busy={accountBusy} displayName={displayName} memoryCount={activeMemories.length} onClose={() => setAccountOpen(false)} onOpenAi={() => { setAccountOpen(false); setAiOpen(true); }} onSaveName={saveDisplayName} onSignOut={signOut} open={accountOpen} user={user} />}
       <PasswordResetDialog onComplete={finishPasswordReset} open={passwordResetOpen && Boolean(user)} />
-      {toast && <div className="app-toast" role="status"><Check size={16} /> {toast}</div>}
+      {toast && <div className={`app-toast app-toast--${toast.tone}`} role={toast.tone === "error" ? "alert" : "status"}>{toast.tone === "error" ? <Info size={16} /> : toast.tone === "success" ? <Check size={16} /> : <Waves size={16} />} {toast.message}</div>}
     </div>
   );
 }

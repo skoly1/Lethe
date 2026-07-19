@@ -40,15 +40,15 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       title: "Lethe - A private journal for becoming",
       description:
-        "Write what happened. Notice the pattern. Choose what comes next.",
+        "Keep what matters. Loosen what no longer needs to lead.",
       type: "website",
-      images: [{ url: "/og.png", width: 1731, height: 909, alt: "Lethe, leave the day here and keep what matters" }],
+      images: [{ url: "/og-lethe-identity.jpg", width: 1731, height: 909, alt: "Lethe, a private journal for becoming" }],
     },
     twitter: {
       card: "summary_large_image",
       title: "Lethe - A private journal for becoming",
-      description: "Write what happened. Notice the pattern. Choose what comes next.",
-      images: ["/og.png"],
+      description: "Keep what matters. Loosen what no longer needs to lead.",
+      images: ["/og-lethe-identity.jpg"],
     },
   };
 }

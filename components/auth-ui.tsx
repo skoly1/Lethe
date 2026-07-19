@@ -132,9 +132,9 @@ export function AuthGate({
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-brand"><LetheMark /><strong>Lethe</strong><small>ΛΗΘΗ</small></div>
         <div className="auth-copy">
-          <span>Your private river of memory</span>
-          <h1 id="auth-title">Enter Lethe.</h1>
-          <p>Leave the day here. Keep what matters.</p>
+          <span>A private journal for becoming</span>
+          <h1 id="auth-title">Leave the day here.</h1>
+          <p>Keep what matters. Loosen what no longer needs to lead.</p>
         </div>
 
         {!configured ? (

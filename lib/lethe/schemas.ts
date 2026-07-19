@@ -187,6 +187,7 @@ export const BrainContextReceiptSchema = z
   .object({
     enabled: z.boolean(),
     version: z.literal(1),
+    personaVersion: z.string().min(1).max(80).optional(),
     items: z.array(BrainReceiptItemSchema).max(32),
   })
   .strict();

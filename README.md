@@ -4,6 +4,8 @@
 
 Lethe is a private growth journal with a whole-user context Brain. People log ordinary moments, receive a grounded reflection, keep only the patterns they approve, and ask for help without having to start a new isolated chat for every part of their life.
 
+Every live AI surface uses one versioned Lethe persona: calm, direct, and grounded in the ancient tension between Lethe and Mnemosyne. It helps users release a burden without erasing the fact or lesson. The historical basis, product interpretation, field rules, and evaluation rubric live in [`docs/lethe-persona.md`](docs/lethe-persona.md).
+
 The Brain does not paste a lifetime transcript into every prompt. It builds a bounded, inspectable context pack from:
 
 - relevant and recent journal moments;

@@ -986,9 +986,9 @@ function sampleJournalEntries(): JournalEntry[] {
     sourceDate: day,
     reflection: {
       summary: "The hesitation and the interest are both useful information.",
-      observation: "You reacted to the public commitment before you had time to consider the work itself.",
-      lesson: "“I do not want to lead” may be broader than what this moment actually shows.",
-      nextStep: "Ask what the role would involve for one month before deciding whether it fits.",
+      observation: "Your first answer was no, yet the thought kept returning after the pressure of the moment passed.",
+      lesson: "One possibility is that the public commitment feels heavier than the work itself. Keep the hesitation as information, not a permanent verdict about leadership.",
+      nextStep: "Ask what a one-month trial would involve before deciding whether the role fits.",
       memoryCandidate: {
         claim: "I may be open to leading when the scope is clear.",
         detail: "Interest can appear after the pressure of an immediate answer passes.",

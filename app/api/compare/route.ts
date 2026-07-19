@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { generateStructured, getAiErrorResponse } from "@/lib/ai/generate";
+import { generateLetheStructured, getAiErrorResponse } from "@/lib/ai/generate";
 import { makeDemoCrossing } from "@/lib/lethe/demo";
 import {
   CompareRequestSchema,
@@ -118,8 +118,9 @@ async function generateBranch(
   branch: "mnemosyne" | "lethe",
   userId: string,
 ) {
-  const response = await generateStructured({
-    instructions: `You are generating the ${branch} branch of an identity counterfactual. Use only the supplied memories. Do not mention removed memories or assume why they were removed. Treat memories as fallible evidence. Make one concrete recommendation, 2-4 next steps, and name exact memory IDs that influenced the answer. Importance must be between 0 and 1.`,
+  const response = await generateLetheStructured({
+    task: { kind: "crossing_branch", branch },
+    taskInstructions: `Use only the supplied memories. Treat them as fallible evidence. Make one concrete recommendation, 2-4 reversible next steps, and name only exact memory IDs that materially influenced the answer. Importance must be between 0 and 1.`,
     input: JSON.stringify({ question, memories }),
     schema: RecommendationSchema,
     schemaName: `lethe_${branch}_branch`,
@@ -146,8 +147,9 @@ async function generateCrossing(
     generateBranch(question, releasedMemories, "lethe", userId),
   ]);
 
-  const receiptResponse = await generateStructured({
-    instructions: `Compare two recommendations produced from different memory profiles. Explain what changed and why without claiming causality beyond the supplied branches. Sensitivity is 0-100. The caveat must remind the user that releasing memory is a reversible counterfactual, not proof that the memory is false.`,
+  const receiptResponse = await generateLetheStructured({
+    task: { kind: "crossing_receipt" },
+    taskInstructions: `Compare two recommendations produced from different memory profiles. Explain what changed and why without claiming causality beyond the supplied branches. Sensitivity is 0-100. Name only dimensions visible in the two outputs.`,
     input: JSON.stringify({
       question,
       releasedMemoryIds,

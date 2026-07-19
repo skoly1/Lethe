@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { generateStructured, getAiErrorResponse } from "@/lib/ai/generate";
+import { generateLetheStructured, getAiErrorResponse } from "@/lib/ai/generate";
 import { ExtractRequestSchema, ExtractionSchema } from "@/lib/lethe/schemas";
 import { getVerifiedSupabaseUser } from "@/lib/supabase/auth";
 
@@ -23,8 +23,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const response = await generateStructured({
-      instructions: `You are Lethe, an identity-memory analyst. Extract only claims the speaker makes about their own preferences, aversions, identity, constraints, habits, goals, relationships, or context. Preserve uncertainty. Distinguish enduring identity from temporary circumstance. Evidence excerpts must be short, exact fragments from the supplied text. Dates must be ISO-8601 when known, otherwise null. Set reviewAt when a claim is old, situational, contradicted, or likely to expire. Confidence must be between 0 and 1. Never diagnose the person.`,
+    const response = await generateLetheStructured({
+      task: { kind: "memory_extraction" },
+      taskInstructions: `Extract only claims the speaker makes about their own preferences, aversions, identity, constraints, habits, goals, relationships, or context. Preserve uncertainty. Distinguish enduring identity from temporary circumstance. Evidence excerpts must be short, exact fragments from the supplied text. Dates must be ISO-8601 when known, otherwise null. Set reviewAt when a claim is old, situational, contradicted, or likely to expire. Confidence must be between 0 and 1.`,
       input: `Source title: ${parsed.data.title}\nSource date: ${parsed.data.sourceDate ?? "unknown"}\n\n${parsed.data.text}`,
       schema: ExtractionSchema,
       schemaName: "lethe_memory_extraction",

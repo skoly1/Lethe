@@ -6,6 +6,10 @@ import {
   isCodexGatewayConfigured,
   isCodexPreferred,
 } from "@/lib/codex/gateway";
+import {
+  buildLetheInstructions,
+  type LetheTask,
+} from "@/lib/lethe/persona";
 import { getOpenAIClient, getOpenAIModel } from "@/lib/openai";
 
 export type AiProvider = "chatgpt-codex" | "openai-api";
@@ -63,19 +67,22 @@ function normaliseProviderError(error: unknown): AiProviderError {
   return new AiProviderError("The AI provider could not finish the request.");
 }
 
-export async function generateStructured<T>({
-  instructions,
+export async function generateLetheStructured<T>({
+  task,
+  taskInstructions,
   input,
   schema,
   schemaName,
   userId,
 }: {
-  instructions: string;
+  task: LetheTask;
+  taskInstructions: string;
   input: string;
   schema: ZodType<T>;
   schemaName: string;
   userId: string;
 }): Promise<{ output: T; provider: AiProvider }> {
+  const instructions = buildLetheInstructions(task, taskInstructions);
   const openai = getOpenAIClient();
   const useCodex = isCodexGatewayConfigured() && (await isCodexPreferred(userId) || !openai);
 

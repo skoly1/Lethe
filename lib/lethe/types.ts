@@ -101,6 +101,7 @@ export type BrainReceiptItem = {
 export type BrainContextReceipt = {
   enabled: boolean;
   version: 1;
+  personaVersion?: string;
   items: BrainReceiptItem[];
 };
 

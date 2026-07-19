@@ -111,9 +111,9 @@ export const demoMemories: LetheMemory[] = [
 const baseRecommendation: Recommendation = {
   title: "Choose the design-lead role with a written leadership charter",
   summary:
-    "The role fits your appetite for deep work and financial runway, but your old management aversion is steering the answer more than recent evidence warrants.",
+    "The difficult team transition deserves to be remembered, but it may no longer deserve veto power. More recent evidence says mentoring energises you; your need for deep work and financial runway still matters.",
   recommendation:
-    "Negotiate for a player-coach shape: two protected maker days, a small team, and explicit authority to build mentoring systems instead of absorbing operational cleanup.",
+    "Keep the lesson about poor role design, and test leadership without treating the old environment as your identity. Negotiate a player-coach shape: two protected maker days, a small team, and explicit authority to build mentoring systems instead of absorbing operational cleanup.",
   nextSteps: [
     "Ask what percentage of the first 90 days is people leadership.",
     "Request a 30-day working session before committing to the reporting structure.",
@@ -177,7 +177,7 @@ export function makeDemoCrossing(
         ? {
           title: "Take the design-lead role and shape the team deliberately",
           summary:
-            "Without treating one painful transition as a permanent identity, the role becomes a strong growth move rather than a compromise.",
+            "Set aside the permanent verdict drawn from one painful transition and the role becomes a plausible growth move. The lesson remains: role design and support must be explicit.",
           recommendation:
             "Accept if you can hire one operations partner and preserve two maker blocks weekly. Treat leadership as a craft you are testing, not an identity you must adopt forever.",
           nextSteps: [

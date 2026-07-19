@@ -602,6 +602,12 @@ export type Database = {
           updated_at: string
           user_id: string
         }[]
+        SetofOptions: {
+          from: "*"
+          to: "journal_carries"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       create_journal_entry: {
         Args: {
@@ -629,6 +635,12 @@ export type Database = {
           updated_at: string
           user_id: string
         }[]
+        SetofOptions: {
+          from: "*"
+          to: "sources"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       import_memory_batch: {
         Args: { p_memories: Json; p_source: Json }

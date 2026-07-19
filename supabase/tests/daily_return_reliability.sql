@@ -73,6 +73,11 @@ declare
   v_failed boolean;
   v_claim text;
 begin
+  if to_regclass('public.journal_carries_source_owner_idx') is null
+    or to_regclass('public.journal_carries_response_source_owner_idx') is null then
+    raise exception 'Carry composite foreign keys are missing covering indexes';
+  end if;
+
   -- A retry with the same request id and exact payload returns one canonical
   -- journal row; reusing it for a different payload is a 23505 conflict.
   select id into v_journal_a

@@ -33,7 +33,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccountDialog, AuthGate, PasswordResetDialog } from "@/components/auth-ui";
 import { LetheMark } from "@/components/lethe-mark";
 import { demoMemories } from "@/lib/lethe/demo";
@@ -59,6 +59,7 @@ type Services = {
 type ProfileMode = "connecting" | "live" | "empty" | "example" | "error";
 type AuthStatus = "checking" | "signed_in" | "signed_out" | "unconfigured";
 type ComposerMode = "journal" | "ask" | "remember";
+const LETHE_TURN_DURATION = 1_280;
 type AiConnectionStatus =
   | "checking"
   | "connecting"
@@ -1047,11 +1048,81 @@ export function LetheApp({ services }: { services: Services }) {
     status: services.codex ? "checking" : services.openai ? "api" : "unavailable",
   }));
   const [toast, setToast] = useState<string | null>(null);
+  const isLetheListening = composerMode === "ask";
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
   const authEpoch = useRef(0);
   const authIdentity = useRef<string | null | undefined>(undefined);
+  const turnFrameRefs = useRef<Array<HTMLImageElement | null>>([]);
+  const turnAnimations = useRef<Animation[]>([]);
+  const initialListening = useRef(isLetheListening);
+
+  useLayoutEffect(() => {
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motionQuery.matches) return;
+
+    const frames = turnFrameRefs.current;
+    if (frames.length !== 3 || frames.some((frame) => !frame || typeof frame.animate !== "function")) return;
+
+    const timelines: Keyframe[][] = [
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.02, easing: "cubic-bezier(.42, 0, .22, 1)" },
+        { opacity: 1, offset: 0.34 },
+        { opacity: 1, offset: 1 },
+      ],
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.24 },
+        { opacity: 0, offset: 0.25, easing: "cubic-bezier(.38, 0, .2, 1)" },
+        { opacity: 1, offset: 0.66 },
+        { opacity: 1, offset: 1 },
+      ],
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.53 },
+        { opacity: 0, offset: 0.54, easing: "cubic-bezier(.34, 0, .16, 1)" },
+        { opacity: 1, offset: 1 },
+      ],
+    ];
+
+    turnAnimations.current = frames.map((frame, index) => {
+      const animation = frame!.animate(timelines[index], {
+        duration: LETHE_TURN_DURATION,
+        easing: "linear",
+        fill: "both",
+      });
+
+      animation.pause();
+      animation.currentTime = initialListening.current ? LETHE_TURN_DURATION : 0;
+      return animation;
+    });
+
+    return () => {
+      turnAnimations.current.forEach((animation) => animation.cancel());
+      turnAnimations.current = [];
+    };
+  }, [authStatus, previewMode]);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    for (const animation of turnAnimations.current) {
+      const currentTime = Number(animation.currentTime ?? 0);
+      const alreadyAtTarget = isLetheListening
+        ? currentTime >= LETHE_TURN_DURATION
+        : currentTime <= 0;
+
+      if (alreadyAtTarget) {
+        animation.pause();
+        continue;
+      }
+
+      animation.updatePlaybackRate(isLetheListening ? 1 : -1);
+      animation.play();
+    }
+  }, [isLetheListening]);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -1677,26 +1748,40 @@ export function LetheApp({ services }: { services: Services }) {
   if (!user && !previewMode) return <AuthGate configured={authStatus !== "unconfigured"} onPreview={enterPreview} />;
 
   return (
-    <div className="journal-app" data-lethe-presence={composerMode === "ask" ? "listening" : "withdrawn"}>
+    <div className="journal-app" data-lethe-presence={isLetheListening ? "listening" : "withdrawn"}>
       <div className="lethe-presence" aria-hidden="true">
-        <Image
-          alt=""
-          className="lethe-presence__image lethe-presence__image--withdrawn"
-          fill
-          priority
-          sizes="100vw"
-          src="/lethe-presence-withdrawn.jpg"
-          unoptimized
-        />
-        <Image
-          alt=""
-          className="lethe-presence__image lethe-presence__image--listening"
-          fill
-          priority
-          sizes="100vw"
-          src="/lethe-presence-listening.jpg"
-          unoptimized
-        />
+        <div className="lethe-presence__art">
+          <Image
+            alt=""
+            className="lethe-presence__scene lethe-presence__base"
+            fill
+            priority
+            sizes="100vw"
+            src="/lethe-presence-withdrawn.jpg"
+            unoptimized
+          />
+          <div className="lethe-presence__turn-stack">
+            {[
+              "/lethe-presence-turn-01.jpg",
+              "/lethe-presence-turn-02.jpg",
+              "/lethe-presence-listening.jpg",
+            ].map((src, index) => (
+              <Image
+                alt=""
+                className={`lethe-presence__scene lethe-presence__pose lethe-presence__pose--${index + 1}`}
+                fill
+                key={src}
+                loading="eager"
+                ref={(node) => {
+                  turnFrameRefs.current[index] = node;
+                }}
+                sizes="100vw"
+                src={src}
+                unoptimized
+              />
+            ))}
+          </div>
+        </div>
         <span className="lethe-presence__mist" />
       </div>
 

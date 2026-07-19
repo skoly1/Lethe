@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  LETHE_IMPORT_MIN_LENGTH,
+  LETHE_QUESTION_MIN_LENGTH,
+} from "./limits.mjs";
 
 export const MemoryKindSchema = z.enum([
   "preference",
@@ -202,11 +206,11 @@ export const CrossingReceiptSchema = z.object({
 
 export const ExtractRequestSchema = z.object({
   title: z.string().max(120).default("Conversation import"),
-  text: z.string().min(30).max(50_000),
+  text: z.string().min(LETHE_IMPORT_MIN_LENGTH).max(50_000),
   sourceDate: z.string().nullable().default(null),
 });
 
-const QuestionSchema = z.string().min(8).max(1_000);
+const QuestionSchema = z.string().min(LETHE_QUESTION_MIN_LENGTH).max(1_000);
 
 const DemoCompareRequestSchema = z
   .object({

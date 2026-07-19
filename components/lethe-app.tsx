@@ -37,6 +37,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { AccountDialog, AuthGate, PasswordResetDialog } from "@/components/auth-ui";
 import { LetheMark } from "@/components/lethe-mark";
 import { demoMemories } from "@/lib/lethe/demo";
+import {
+  LETHE_IMPORT_MIN_LENGTH,
+  LETHE_QUESTION_MIN_LENGTH,
+} from "@/lib/lethe/limits.mjs";
 import type {
   BrainContextReceipt,
   BrainRecommendation,
@@ -788,11 +792,14 @@ function ImportDialog({
 
   if (!open) return null;
   const approved = draft?.memories.filter((memory) => approvedIds.includes(memory.id)) ?? [];
+  const importTooShort = !draft
+    && text.trim().length > 0
+    && text.trim().length < LETHE_IMPORT_MIN_LENGTH;
   return (
     <div className="modal-layer" role="presentation" onMouseDown={onClose}>
-      <section className="modal-card" aria-modal="true" onMouseDown={(event) => event.stopPropagation()} role="dialog">
+      <section aria-labelledby="import-dialog-title" className="modal-card" aria-modal="true" onMouseDown={(event) => event.stopPropagation()} role="dialog">
         <div className="modal-card__header">
-          <div><span>Pattern import</span><h2>{draft ? "Choose what to keep" : "Bring in useful context"}</h2></div>
+          <div><span>Pattern import</span><h2 id="import-dialog-title">{draft ? "Choose what to keep" : "Bring in useful context"}</h2></div>
           <button aria-label="Close import" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
         {!draft ? (
@@ -800,7 +807,8 @@ function ImportDialog({
             <p className="modal-intro">Paste an old AI conversation or note. Lethe proposes reusable patterns; nothing is carried forward until you approve it.</p>
             {!aiReady && <div className="inline-warning"><Info size={17} /><p>Pattern extraction needs ChatGPT or an OpenAI API key. You can still save journal entries without AI.</p></div>}
             <label className="app-field"><span>Source name</span><input onChange={(event) => setTitle(event.target.value)} value={title} /></label>
-            <label className="app-field"><span>Conversation or note</span><textarea onChange={(event) => setText(event.target.value)} placeholder="Paste text here…" rows={9} value={text} /></label>
+            <label className="app-field"><span>Conversation or note</span><textarea aria-describedby={importTooShort ? "import-length-help" : undefined} aria-invalid={importTooShort || undefined} onChange={(event) => setText(event.target.value)} placeholder="Paste text here…" rows={9} value={text} /></label>
+            {importTooShort && <p className="field-validation" id="import-length-help">Add at least {LETHE_IMPORT_MIN_LENGTH} characters so Lethe has enough context.</p>}
             <input className="sr-only" ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" onChange={async (event) => {
               const file = event.target.files?.[0];
               if (!file) return;
@@ -809,7 +817,7 @@ function ImportDialog({
             }} />
             <div className="modal-actions">
               <button className="secondary-action" onClick={() => fileRef.current?.click()} type="button"><Paperclip size={17} /> Choose file</button>
-              <button className="primary-action" disabled={busy || !aiReady || text.trim().length < 20} onClick={() => onExtract(title.trim(), text.trim())} type="button">{busy ? <RefreshCw className="spin" size={17} /> : <Sparkles size={17} />} Find patterns</button>
+              <button className="primary-action" disabled={busy || !aiReady || text.trim().length < LETHE_IMPORT_MIN_LENGTH} onClick={() => onExtract(title.trim(), text.trim())} type="button">{busy ? <RefreshCw className="spin" size={17} /> : <Sparkles size={17} />} Find patterns</button>
             </div>
           </>
         ) : (
@@ -876,9 +884,9 @@ function AiConnectionDialog({
 
   return (
     <div className="modal-layer" role="presentation" onMouseDown={onClose}>
-      <section className="modal-card ai-connect-card" aria-modal="true" onMouseDown={(event) => event.stopPropagation()} role="dialog">
+      <section aria-labelledby="ai-connection-title" className="modal-card ai-connect-card" aria-modal="true" onMouseDown={(event) => event.stopPropagation()} role="dialog">
         <div className="modal-card__header">
-          <div><span>AI connection</span><h2>Use your ChatGPT subscription</h2></div>
+          <div><span>AI connection</span><h2 id="ai-connection-title">Use your ChatGPT subscription</h2></div>
           <button aria-label="Close AI connection" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
 
@@ -1021,7 +1029,8 @@ export function LetheApp({ services }: { services: Services }) {
   const [profileMode, setProfileMode] = useState<ProfileMode>(services.supabase ? "connecting" : "example");
   const [lensId, setLensId] = useState<string | null>(null);
   const [adviceEntries, setAdviceEntries] = useState<ChatEntry[]>([]);
-  const [draft, setDraft] = useState("");
+  const [journalDraft, setJournalDraft] = useState("");
+  const [askDraft, setAskDraft] = useState("");
   const [composerMode, setComposerMode] = useState<ComposerMode>("journal");
   const [contextEntryId, setContextEntryId] = useState<string | null>(null);
   const [brainEnabled, setBrainEnabled] = useState(true);
@@ -1140,7 +1149,8 @@ export function LetheApp({ services }: { services: Services }) {
     setHistory([]);
     setAdviceHistory([]);
     setBrainStats(null);
-    setDraft("");
+    setJournalDraft("");
+    setAskDraft("");
     setComposerMode("journal");
     setContextEntryId(null);
     setBrainEnabled(true);
@@ -1413,7 +1423,7 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const saveJournalEntry = async () => {
-    const content = draft.trim();
+    const content = journalDraft.trim();
     if (!content || sending) return;
     if (authStatus !== "signed_in" || !user) {
       setPreviewMode(false);
@@ -1434,7 +1444,7 @@ export function LetheApp({ services }: { services: Services }) {
       setBrainStats((current) => current
         ? { ...current, journalMoments: current.journalMoments + 1 }
         : current);
-      setDraft("");
+      setJournalDraft("");
       if (!userProfile?.onboardingCompleted) {
         void fetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ onboardingCompleted: true }) });
       }
@@ -1464,7 +1474,7 @@ export function LetheApp({ services }: { services: Services }) {
       const data = await response.json();
       if (!response.ok || !data.saved) throw new Error(data.error || "This pattern could not be kept");
       await refreshProfile();
-      notify("Pattern kept. You can revise or release it anytime.");
+      notify("Pattern kept. You can set it down or restore it anytime.");
     } catch (error) {
       notify(error instanceof Error ? error.message : "This pattern could not be kept");
     } finally {
@@ -1473,8 +1483,8 @@ export function LetheApp({ services }: { services: Services }) {
   };
 
   const askLethe = async (rawQuestion?: string) => {
-    const question = (rawQuestion ?? draft).trim();
-    if (!question || sending) return;
+    const question = (rawQuestion ?? askDraft).trim();
+    if (question.length < LETHE_QUESTION_MIN_LENGTH || sending) return;
     if (authStatus !== "signed_in" || !user) {
       setPreviewMode(false);
       return;
@@ -1497,7 +1507,7 @@ export function LetheApp({ services }: { services: Services }) {
       receipt: null,
       createdAt: new Date().toISOString(),
     }]);
-    setDraft("");
+    setAskDraft("");
     setContextEntryId(null);
     setSending(true);
     try {
@@ -1563,7 +1573,7 @@ export function LetheApp({ services }: { services: Services }) {
   const askAboutEntry = (entry: JournalEntry) => {
     setComposerMode("ask");
     setContextEntryId(entry.id);
-    setDraft("What should I pay attention to or try next after this?");
+    setAskDraft("What should I pay attention to or try next after this?");
     window.setTimeout(() => composerRef.current?.focus(), 0);
   };
 
@@ -1644,7 +1654,7 @@ export function LetheApp({ services }: { services: Services }) {
   const startNewAsk = useCallback(() => {
     setAdviceEntries([]);
     setHistoryOpen(false);
-    setDraft("");
+    setAskDraft("");
     setContextEntryId(null);
     setComposerMode("ask");
     window.setTimeout(() => composerRef.current?.focus(), 0);
@@ -1740,6 +1750,11 @@ export function LetheApp({ services }: { services: Services }) {
   const dateLabel = new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const firstName = displayName.trim().split(/\s+/)[0];
   const profileError = authStatus === "signed_in" && profileMode === "error";
+  const draft = composerMode === "journal" ? journalDraft : askDraft;
+  const trimmedDraft = draft.trim();
+  const questionTooShort = composerMode === "ask"
+    && trimmedDraft.length > 0
+    && trimmedDraft.length < LETHE_QUESTION_MIN_LENGTH;
 
   if (authStatus === "checking") {
     return <main className="auth-shell auth-shell--loading"><div className="auth-loading"><LetheMark /><RefreshCw className="spin" size={18} /><p>Opening your private Lethe journal…</p></div></main>;
@@ -1885,11 +1900,14 @@ export function LetheApp({ services }: { services: Services }) {
                 )}
 
                 <textarea
+                  aria-describedby={questionTooShort ? "question-length-help" : undefined}
+                  aria-invalid={questionTooShort || undefined}
                   aria-label={composerMode === "journal" ? "What happened today" : "Question for Lethe"}
                   disabled={sending || profileMode === "connecting"}
                   maxLength={composerMode === "journal" ? 10_000 : 1_000}
                   onChange={(event) => {
-                    setDraft(event.target.value);
+                    if (composerMode === "journal") setJournalDraft(event.target.value);
+                    else setAskDraft(event.target.value);
                     event.target.style.height = "auto";
                     event.target.style.height = `${Math.min(event.target.scrollHeight, 180)}px`;
                   }}
@@ -1904,6 +1922,7 @@ export function LetheApp({ services }: { services: Services }) {
                   rows={2}
                   value={draft}
                 />
+                {questionTooShort && <p className="field-validation field-validation--composer" id="question-length-help">Ask with at least {LETHE_QUESTION_MIN_LENGTH} characters.</p>}
               </div>
 
               <div className="capture-footer">
@@ -1914,7 +1933,7 @@ export function LetheApp({ services }: { services: Services }) {
                     <button className="capture-secondary" onClick={() => setMemoryOpen(true)} type="button"><Waves size={16} /> Memory</button>
                   )}
                 </div>
-                <button aria-label={composerMode === "journal" ? "Save journal entry" : "Ask Lethe"} className="capture-submit" disabled={!draft.trim() || sending || profileMode === "connecting"} onClick={submitComposer} type="button">
+                <button aria-label={composerMode === "journal" ? "Save journal entry" : "Ask Lethe"} className="capture-submit" disabled={!trimmedDraft || questionTooShort || sending || profileMode === "connecting"} onClick={submitComposer} type="button">
                   {sending ? <RefreshCw className="spin" size={18} /> : composerMode === "journal" ? <Feather size={18} weight="duotone" /> : <ArrowUp size={18} />}
                   <span>{!user ? "Sign in" : composerMode === "journal" ? aiReady ? "Save & reflect" : "Save" : "Ask"}</span>
                 </button>

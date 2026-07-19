@@ -752,6 +752,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .primary-action { border: 0; color: #f2fffb; background: var(--river-dark); }
 .secondary-action { border: 1px solid var(--line); background: var(--surface-soft); }
 .primary-action:disabled, .secondary-action:disabled { cursor: not-allowed; opacity: .45; }
+.field-validation { margin: 7px 0 0; color: var(--danger); font-size: 10px; line-height: 1.4; }
+.field-validation--composer { margin: 2px 2px 0; }
 .import-review-list { margin-top: 17px; display: grid; gap: 8px; }
 .import-review-list label { padding: 11px; border: 1px solid var(--line); border-radius: 12px; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .import-review-list label:has(input:checked) { border-color: rgba(23,107,97,.26); background: var(--river-pale); }

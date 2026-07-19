@@ -130,3 +130,14 @@ test("the client preserves retry intent and loads core journal data independentl
     "a supplementary profile or pattern failure must not erase a healthy journal",
   );
 });
+
+test("suggested questions fill the Ask composer without sending", async () => {
+  const app = await readSource("../components/lethe-app.tsx");
+  const startersStart = app.indexOf('<div className="ask-starter-list">');
+  const startersEnd = app.indexOf("</div>", startersStart);
+  const starters = app.slice(startersStart, startersEnd);
+
+  assert.match(app, /const fillAskStarter = \(prompt: string\) => \{[\s\S]*setAskDraft\(prompt\)/);
+  assert.match(starters, /onClick=\{\(\) => fillAskStarter\(prompt\)\}/);
+  assert.doesNotMatch(starters, /askLethe\(/);
+});

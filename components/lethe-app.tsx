@@ -2275,6 +2275,14 @@ export function LetheApp({ services }: { services: Services }) {
     else if (composerMode === "ask") void askLethe();
   };
 
+  const fillAskStarter = (prompt: string) => {
+    setAskDraft(prompt);
+    window.setTimeout(() => {
+      composerRef.current?.focus();
+      composerRef.current?.setSelectionRange(prompt.length, prompt.length);
+    }, 0);
+  };
+
   const aiLabel = aiConnection.status === "connected"
     ? aiConnection.planType ? `ChatGPT ${aiConnection.planType}` : "ChatGPT connected"
     : aiConnection.status === "api" ? "OpenAI API" : aiConnection.status === "checking" || aiConnection.status === "connecting" ? "Checking AI" : aiConnection.status === "offline" ? "Start companion" : "Connect ChatGPT";
@@ -2421,7 +2429,7 @@ export function LetheApp({ services }: { services: Services }) {
                   <div className="ask-starters">
                     <div><Compass size={19} /><span><strong>Ask about one real thing.</strong><small>A decision, a recurring reaction, or the next small step.</small></span></div>
                     <div className="ask-starter-list">
-                      {starterPrompts.map((prompt) => <button disabled={sending} key={prompt} onClick={() => void askLethe(prompt)} type="button">{prompt}<ChevronRight size={15} /></button>)}
+                      {starterPrompts.map((prompt) => <button disabled={sending} key={prompt} onClick={() => fillAskStarter(prompt)} type="button">{prompt}<ChevronRight size={15} /></button>)}
                     </div>
                   </div>
                 ) : (

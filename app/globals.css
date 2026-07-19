@@ -1872,7 +1872,10 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 71% 48%;
+  /* Keep Lethe's face inside the viewport when a 3:2 scene is cropped on
+     wide displays. Centering the image vertically hides her behind the
+     fixed header at desktop and landscape aspect ratios. */
+  object-position: 71% 4%;
   transform: none;
 }
 .lethe-presence__base {
@@ -2779,7 +2782,7 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
   .journal-welcome h1 { max-width: 91%; margin-top: 9px; font-size: 33px; line-height: 1.04; }
   .journal-welcome__copy > span { max-width: 82%; font-size: 13px; }
   .lethe-presence__scene {
-    object-position: 76% 18%;
+    object-position: 76% 4%;
   }
   .lethe-presence__turn-stack {
     -webkit-mask-image:
@@ -2868,7 +2871,7 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
 }
 
 @media (min-width: 721px) and (max-width: 980px) and (orientation: portrait) {
-  .lethe-presence__scene { object-position: 75% 18%; }
+  .lethe-presence__scene { object-position: 75% 4%; }
   .lethe-presence__turn-stack {
     -webkit-mask-image:
       radial-gradient(ellipse 39% 24% at 82% 20%, #000 0 50%, rgba(0, 0, 0, .9) 66%, rgba(0, 0, 0, .35) 83%, transparent 100%),

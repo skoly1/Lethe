@@ -1677,7 +1677,29 @@ export function LetheApp({ services }: { services: Services }) {
   if (!user && !previewMode) return <AuthGate configured={authStatus !== "unconfigured"} onPreview={enterPreview} />;
 
   return (
-    <div className="journal-app">
+    <div className="journal-app" data-lethe-presence={composerMode === "ask" ? "listening" : "withdrawn"}>
+      <div className="lethe-presence" aria-hidden="true">
+        <Image
+          alt=""
+          className="lethe-presence__image lethe-presence__image--withdrawn"
+          fill
+          priority
+          sizes="100vw"
+          src="/lethe-presence-withdrawn.jpg"
+          unoptimized
+        />
+        <Image
+          alt=""
+          className="lethe-presence__image lethe-presence__image--listening"
+          fill
+          priority
+          sizes="100vw"
+          src="/lethe-presence-listening.jpg"
+          unoptimized
+        />
+        <span className="lethe-presence__mist" />
+      </div>
+
       <header className="journal-header">
         <div className="journal-header__left">
           <button aria-label="Open past advice" className="icon-button" onClick={() => setHistoryOpen(true)} type="button"><History size={20} /></button>
@@ -1695,13 +1717,18 @@ export function LetheApp({ services }: { services: Services }) {
             <section className="journal-welcome">
               <div className="journal-welcome__copy">
                 <p><CalendarDays size={15} /> {dateLabel}</p>
-                <h1>{profileError ? "Your journal didn’t load." : `What is moving through you today${user ? `, ${firstName}` : ""}?`}</h1>
-                <span>{profileError ? "Your account is safe. Try loading your private entries again." : "Set down the moment as it happened. Keep what matters."}</span>
+                <h1>{profileError
+                  ? "Your journal didn’t load."
+                  : composerMode === "ask"
+                    ? `What do you want to understand${user ? `, ${firstName}` : ""}?`
+                    : `What is moving through you today${user ? `, ${firstName}` : ""}?`}</h1>
+                <span>{profileError
+                  ? "Your account is safe. Try loading your private entries again."
+                  : composerMode === "ask"
+                    ? "Ask one real question. You choose whether Lethe recalls your journal."
+                    : "Set down the moment as it happened. Keep what matters."}</span>
                 {profileError && <button className="text-action" onClick={() => void refreshProfile()} type="button"><RefreshCw size={15} /> Try loading again</button>}
               </div>
-              <figure className="journal-welcome__art" aria-hidden="true">
-                <Image alt="" fill priority sizes="(max-width: 720px) 100vw, 560px" src="/lethe-river.jpg" unoptimized />
-              </figure>
             </section>
 
             {composerMode === "journal" ? (

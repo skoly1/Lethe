@@ -1,7 +1,10 @@
 # Supabase setup
 
 1. Create a Supabase project.
-2. Apply every file in `migrations/` in timestamp order (or run `supabase db push`).
+2. From the repository root, run `npx supabase init`, `npx supabase login`,
+   `npx supabase link --project-ref YOUR_PROJECT_REF`, then
+   `npx supabase db push`. The CLI applies every file in `migrations/` in
+   timestamp order.
 3. Keep **Email** authentication enabled. Anonymous sign-ins are not used.
 4. Add `http://localhost:3000/auth/callback` and each deployed `/auth/callback` URL to **Authentication → URL Configuration → Redirect URLs**.
 5. Copy the project URL and publishable key into `.env.local` using `.env.example`.

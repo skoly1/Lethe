@@ -1123,7 +1123,7 @@ function AiConnectionDialog({
           <button aria-label="Close AI connection" className="icon-button" onClick={onClose} type="button"><X size={20} /></button>
         </div>
 
-        <p className="modal-intro">Lethe can use the Codex access included with an eligible ChatGPT plan. This is separate from OpenAI API billing.</p>
+        <p className="modal-intro">This local Lethe installation can use the Codex access included with an eligible ChatGPT plan. The connection stays on this computer and is separate from OpenAI API billing.</p>
 
         {connected ? (
           <div className="ai-account-state ai-account-state--connected">
@@ -1149,20 +1149,20 @@ function AiConnectionDialog({
           <div className="ai-account-state ai-account-state--warning">
             <span className="ai-account-state__icon"><Info size={21} /></span>
             <div>
-              <strong>Start the local companion</strong>
-              <p>It keeps the subscription credential on this computer and gives Lethe a narrow, no-tools generation channel.</p>
-              <pre><code>npm run codex:install{"\n"}npm run codex:gateway</code></pre>
+              <strong>The Codex companion is stopped</strong>
+              <p>Restart the complete local app, or start only the companion in another terminal. It keeps the subscription credential on this computer and gives Lethe a narrow, no-tools generation channel.</p>
+              <pre><code>npm run dev{"\n"}# or: npm run codex:gateway</code></pre>
             </div>
           </div>
         ) : connection.status === "unavailable" ? (
           <div className="ai-account-state ai-account-state--warning">
             <span className="ai-account-state__icon"><Info size={21} /></span>
-            <div><strong>Local companion required</strong><p>Subscription access needs a native Codex process, so it is available in the local app rather than this stateless hosted build.</p></div>
+            <div><strong>Run this project locally</strong><p>ChatGPT subscription access needs the native Codex companion. Clone Lethe and run <code>npm run setup</code>, then <code>npm run dev</code>.</p></div>
           </div>
         ) : connection.status === "api" ? (
           <div className="ai-account-state">
             <span className="ai-account-state__icon"><Bot size={21} /></span>
-            <div><strong>OpenAI API is active</strong><p>You can keep using the project API key, or connect ChatGPT to switch this browser to subscription-backed Codex.</p></div>
+            <div><strong>OpenAI API fallback is active</strong><p>You can keep using your local API key, or connect ChatGPT to switch this installation to subscription-backed Codex.</p></div>
           </div>
         ) : (
           <div className="ai-account-state">
@@ -1173,7 +1173,7 @@ function AiConnectionDialog({
 
         {connection.error && !deviceLogin && <div className="inline-warning"><Info size={17} /><p>{connection.error}</p></div>}
 
-        <div className="ai-privacy-note"><ShieldCheck size={15} /><p>Codex owns sign-in, refresh, and logout. Lethe sends only the prompt and structured output schema to the companion; command and file tools are disabled.</p></div>
+        <div className="ai-privacy-note"><ShieldCheck size={15} /><p>Codex owns sign-in, refresh, and logout. Credentials remain in this installation; Lethe sends only the prompt and structured output schema to the loopback companion. Command and file tools are disabled.</p></div>
 
         <div className="modal-actions">
           <button className="secondary-action" onClick={onClose} type="button">Close</button>

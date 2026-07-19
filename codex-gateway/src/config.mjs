@@ -41,6 +41,7 @@ function normalizeOrigin(value) {
 export function loadConfig(env = process.env) {
   const secret =
     env.LETHE_GATEWAY_SECRET ??
+    env.LETHE_CODEX_GATEWAY_SECRET ??
     (env.NODE_ENV === "production" ? "" : "lethe-local-development-only");
   if (
     Buffer.byteLength(secret, "utf8") < 32 &&
@@ -69,7 +70,7 @@ export function loadConfig(env = process.env) {
     allowedOrigins,
     dataDir,
     codexBin: defaultCodexBinary(env),
-    defaultModel: env.LETHE_CODEX_MODEL?.trim() || undefined,
+    defaultModel: env.LETHE_CODEX_MODEL?.trim() || "gpt-5.6",
     allowedModels: env.LETHE_CODEX_MODELS
       ? new Set(
           env.LETHE_CODEX_MODELS.split(",")

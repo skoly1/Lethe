@@ -1,16 +1,23 @@
 {
   "name": "lethe-ai",
   "version": "0.1.0",
+  "description": "A local-first, self-hosted memory journal with a user-owned Brain and ChatGPT/Codex connection.",
   "private": true,
+  "license": "MIT",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev",
+    "setup": "node scripts/setup.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "demo": "npm run dev:web",
+    "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
+    "dev:web": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev",
     "build": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
     "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
     "codex:install": "npm --prefix codex-gateway install",
     "codex:gateway": "npm --prefix codex-gateway start",
+    "supabase:push": "npx supabase db push",
     "test:gateway": "npm --prefix codex-gateway test",
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:backend": "node --env-file=.env.local scripts/backend-smoke.mjs",
@@ -27,8 +34,11 @@
     "react-dom": "19.2.6",
     "zod": "^4.4.3"
   },
+  "overrides": {
+    "ws": "^8.21.1"
+  },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.37.1",
+    "@cloudflare/vite-plugin": "1.45.1",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",
@@ -41,8 +51,8 @@
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
     "vinext": "0.0.50",
-    "vite": "8.0.13",
-    "wrangler": "4.92.0"
+    "vite": "8.1.5",
+    "wrangler": "4.112.0"
   },
   "type": "module"
 }

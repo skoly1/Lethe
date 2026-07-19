@@ -1,13 +1,15 @@
 {
   "name": "@lethe/codex-gateway",
   "version": "0.1.0",
+  "description": "The loopback-only Codex companion for Lethe.",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
-    "start": "node src/server.mjs",
+    "start": "node --env-file-if-exists=../.env.local src/server.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

@@ -2,10 +2,21 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
 
+import { loadConfig } from "../src/config.mjs";
 import { createGatewayServer } from "../src/http-server.mjs";
 
 const SECRET = "test-secret-that-is-at-least-thirty-two-bytes";
 const SESSION = "test-session-1234567890";
+
+test("root local environment can share its gateway secret", () => {
+  const config = loadConfig({
+    NODE_ENV: "development",
+    LETHE_CODEX_GATEWAY_SECRET: SECRET,
+  });
+  assert.equal(config.secret, SECRET);
+  assert.equal(config.host, "127.0.0.1");
+  assert.equal(config.defaultModel, "gpt-5.6");
+});
 
 function fixture() {
   const calls = [];

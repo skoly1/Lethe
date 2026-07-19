@@ -140,7 +140,7 @@ export function AuthGate({
         {!configured ? (
           <div className="auth-unavailable">
             <Info size={19} />
-            <div><strong>Accounts are not configured</strong><p>Add the Supabase public URL and publishable key to enable sign-in.</p></div>
+            <div><strong>This local copy needs Supabase</strong><p>Run <code>npm run setup</code>, add your project URL and publishable key, then restart Lethe.</p></div>
           </div>
         ) : (
           <>

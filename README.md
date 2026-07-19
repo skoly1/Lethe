@@ -2,108 +2,241 @@
 
 **The right to outgrow your AI.**
 
-Lethe is a private growth journal with a whole-user context Brain. People log ordinary moments, receive a grounded reflection, keep only the patterns they approve, and ask for help without having to start a new isolated chat for every part of their life.
+Lethe is a local-first, open-source growth journal with a whole-user context
+Brain. You record ordinary moments, ask for grounded guidance, approve the
+patterns worth carrying forward, and keep control of both your data and your AI
+connection.
 
-After a reflection, a person may explicitly **carry one small experiment forward**. On or after the next local day, Lethe asks what actually happened. A written outcome becomes a new journal moment linked to the original; “I didn’t try it” and “Set it down” close the loop without manufacturing evidence. There are no streaks, scores, overdue counts, or missed-day penalties.
+This is not a hosted SaaS product. Each person runs their own copy:
 
-Every live AI surface uses one versioned Lethe persona: calm, direct, and grounded in the ancient tension between Lethe and Mnemosyne. It helps users release a burden without erasing the fact or lesson. The historical basis, product interpretation, field rules, and evaluation rubric live in [`docs/lethe-persona.md`](docs/lethe-persona.md).
+- your journal, account and Brain live in **your Supabase project**;
+- your ChatGPT/Codex credential remains on **your computer**;
+- the local Codex companion has no command, file, web or plugin tools; and
+- an OpenAI API key is an optional fallback, never a requirement.
 
-The Brain does not paste a lifetime transcript into every prompt. It builds a bounded, inspectable context pack from:
+## OpenAI Build Week
 
-- relevant and recent journal moments;
-- user-approved working patterns;
-- prior Lethe advice, used for continuity rather than evidence; and
-- any journal moment the user explicitly pins.
+Lethe was built for the **Apps for Your Life** track during the July 2026
+OpenAI Build Week submission period. The visible commit history begins on July
+18 and documents the product evolving from an identity-debugger prototype into
+a complete local journal, consent-based Brain and secured Codex companion.
 
-Each answer includes a collapsed “What Lethe remembered” receipt. It distinguishes context that shaped the answer from context that was only considered, and records the AI provider, model, and Lethe persona version. Brain recall can be turned off for both questions and journal reflections; an explicitly pinned moment still works. Canonical journal entries remain separate from rebuildable search indexes, and journal text is never silently promoted into a lasting pattern.
+Codex accelerated the implementation of the React experience, Supabase schema,
+Row Level Security, transactional retry design, structured-output contracts,
+local ChatGPT connection, automated tests and iterative visual states. The key
+product decisions remained human-led:
 
-Journal saves, advice, reflections, and carry resolutions use client operation IDs and transactional database functions. Retrying after a timeout returns the canonical saved result rather than duplicating private data. Draft journal text is kept only in the current browser tab until it is saved, and partial profile failures never clear an already loaded journal.
+- use the myth of Lethe as a privacy gesture, not decorative roleplay;
+- remember the whole person without dumping their full transcript into prompts;
+- require approval before a suggested pattern becomes durable memory;
+- show a receipt for every piece of remembered context used by AI;
+- avoid streaks and shame mechanics in a reflective product; and
+- distribute Lethe as an owner-controlled open-source app rather than a SaaS.
 
-Lethe also keeps its original safety valve. For an approved pattern, it can run a controlled counterfactual:
+At runtime, both AI paths default to the `gpt-5.6` family alias. API-key users
+call GPT-5.6 through the Responses API with Structured Outputs. Subscription
+users connect through the native Codex app-server companion, which is pinned to
+the same model alias and records the selected model in each context
+receipt. The prompts, schemas and provenance rules are shared across providers.
 
-- **Mnemosyne** keeps the remembered profile.
+See [`docs/submission/devpost.md`](docs/submission/devpost.md) for the complete
+submission copy, testing notes and demo-video script.
+
+## What makes Lethe different
+
+Most AI chats remember a thread. Lethe remembers a person—with consent.
+
+The Brain builds a bounded, inspectable context pack from relevant and recent
+journal moments, explicitly pinned moments, user-approved working patterns and
+prior Lethe advice. It does not paste a lifetime transcript into every prompt.
+Every response includes a “What Lethe remembered” receipt showing what shaped
+the answer, what was merely considered, which model answered and which persona
+version was used.
+
+Journal text is never silently promoted into a lasting pattern. After a
+reflection, you may explicitly carry one small experiment forward. Lethe later
+asks what happened without streaks, scores, overdue counters or missed-day
+punishment.
+
+Lethe also provides a controlled counterfactual:
+
+- **Mnemosyne** answers with the remembered profile.
 - **Lethe** releases selected memories for one isolated answer.
-- A compact **memory check** appears in the chat only when it is useful.
-- Expanding it reveals what changed, how sensitive the answer was, and which memories mattered.
+- A memory check explains what changed and which memories mattered.
 
-Users create a Lethe account, then write a journal entry or import an older conversation. Suggested patterns require explicit approval before joining the Brain. Email/password authentication, journal data, patterns, advice receipts, and saved counterfactuals all use the same Supabase user identity.
+The voice is calm, direct and grounded in the ancient tension between Lethe and
+Mnemosyne: release a burden without erasing the fact or its lesson. The
+historical basis and persona rubric live in
+[`docs/lethe-persona.md`](docs/lethe-persona.md).
 
-## Stack
+## Requirements
 
-- Next-compatible App Router on Vinext + Cloudflare Workers
-- TypeScript, React 19, Tailwind CSS
-- OpenAI Responses API with Structured Outputs (`gpt-5.6` by default)
-- Supabase Auth, Postgres, and Row Level Security
+- Node.js 22.13 or newer
+- A free or paid Supabase project
+- A ChatGPT plan with Codex access, or an OpenAI API key
+- Git
 
-## Run locally
+## Quick start
+
+### Judge preview — no account or AI credentials
 
 ```bash
-cp .env.example .env.local
 npm install
+npm run demo
+```
+
+Open [http://localhost:3000](http://localhost:3000) and choose **Open a sample
+journal**. This deterministic profile demonstrates the product experience and
+never persists data or contacts an AI provider. Continue with the full setup
+below to test live journaling, Brain recall and GPT-5.6 responses.
+
+### 1. Clone and configure
+
+```bash
+git clone YOUR_LETHE_REPOSITORY_URL
+cd Lethe
+npm install
+npm run setup
+```
+
+The setup assistant asks for the project URL and publishable key from
+**Supabase → Project Settings → API**. It then creates `.env.local`, generates
+private local secrets and installs the Codex companion.
+
+Never use a Supabase service-role key here. Lethe needs only the project URL and
+publishable/anonymous key; Row Level Security protects every user-owned table.
+
+### 2. Apply the database
+
+```bash
+npx supabase init
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase db push
+```
+
+The project reference is the first part of your Supabase hostname. For
+`https://example.supabase.co`, it is `example`.
+
+In **Supabase → Authentication → URL Configuration**, add:
+
+```text
+http://localhost:3000/auth/callback
+```
+
+Keep the Email provider enabled. You may disable email confirmation while
+evaluating locally, or keep it enabled and use the confirmation link Supabase
+sends.
+
+### 3. Start everything
+
+```bash
 npm run dev
 ```
 
-To use a supported ChatGPT/Codex subscription instead of an API key, Lethe also
-needs the stateful Codex companion in `codex-gateway/`:
+This one command starts the web app and its loopback-only Codex companion. Open
+[http://localhost:3000](http://localhost:3000), create a Lethe account, then
+open the account menu and choose **Connect ChatGPT**. Lethe shows an OpenAI
+device code; approve it in the browser and return to the app.
 
-```bash
-npm run codex:install
-npm run codex:gateway
+Your ChatGPT password and OAuth tokens never pass through the Lethe browser app
+or Supabase.
+
+## Useful commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run setup` | Configure Supabase, generate local secrets and install Codex |
+| `npm run demo` | Start the credential-free sample journal for judging |
+| `npm run dev` | Start Lethe and the Codex companion together |
+| `npm run dev:web` | Start only the web app |
+| `npm run codex:gateway` | Start only the Codex companion |
+| `npm run doctor` | Check local configuration, Supabase reachability and companion health |
+| `npm run supabase:push` | Apply pending migrations to the linked Supabase project |
+| `npm run typecheck` | Check TypeScript |
+| `npm run lint` | Run ESLint |
+| `npm test` | Build and run contract tests |
+| `npm run test:gateway` | Run the companion security and protocol tests |
+
+## Optional OpenAI API fallback
+
+ChatGPT subscription access and OpenAI API billing are separate. If you prefer
+API billing, add a server-side key to `.env.local`:
+
+```text
+OPENAI_API_KEY=your_key_here
+OPENAI_MODEL=gpt-5.6
 ```
 
-See [`codex-gateway/README.md`](codex-gateway/README.md) for its HTTP contract,
-security boundary, persistence requirements, and container deployment notes.
+When the Codex companion is connected, Lethe prefers it. Otherwise the local
+server uses the API key. The key is never included in browser JavaScript.
 
-Each ChatGPT credential home is selected by an opaque server-side HMAC of the
-verified Supabase user ID. ChatGPT tokens remain inside the companion and are
-never stored in Supabase or exposed to the browser. Set a stable
-`LETHE_CODEX_IDENTITY_SECRET` before connecting accounts; changing it requires
-users to connect ChatGPT again.
+## Architecture
 
-The clearly labeled preview profile works without an account and is never persisted or sent to an AI provider. To switch on the live system:
-
-1. Create a Supabase project.
-2. Apply every file in `supabase/migrations/` in timestamp order.
-3. Keep the Email provider enabled in Supabase Authentication settings.
-4. Add `http://localhost:3000/auth/callback` (and the deployed equivalent) to the Auth redirect allow list.
-5. Add the Supabase URL and publishable key to `.env.local`.
-6. Configure either an OpenAI API key or the local Codex companion.
-
-No service-role key is required. Every persisted table has user-scoped Row Level Security.
-
-Supabase may require email confirmation. Lethe handles both immediate sessions
-and confirmation links through `/auth/callback`; it also supports password reset
-links through the same callback. For production email delivery, configure custom
-SMTP in Supabase rather than relying on the development mail limits.
-
-## Product routes
-
-- `POST /api/extract` — turns imported conversation text into structured memories and evidence.
-- `GET|POST /api/journal` — loads or saves private journal moments.
-- `POST /api/journal/:id/reflect` — reflects on one entry with optional Brain recall and a stored context receipt.
-- `GET|POST /api/journal/carries` — loads carried steps or explicitly carries one saved reflection into the next day.
-- `POST /api/journal/carries/:id/resolve` — idempotently records an outcome, “not tried,” or release.
-- `POST /api/recommend` — builds an owner-scoped Brain context pack and atomically saves a traceable answer.
-- `GET /api/advice` — returns saved normal answers with their exact historical context receipts.
-- `GET /api/brain` — returns counts for the signed-in user's journal, approved patterns, and prior advice.
-- `POST /api/compare` — runs isolated Mnemosyne/Lethe branches, compares them, and persists the receipt when signed in.
-- `GET /api/crossings` — returns reopenable saved decisions with both recommendations and their memory influences.
-- `GET|POST /api/memories` — loads or imports the signed-in user's memory river.
-- `PATCH /api/memories/:id` — contextualizes, rewrites, or releases a memory with an immutable event receipt.
-- `GET|PATCH /api/profile` — loads or updates the signed-in user's display profile.
-- `GET|POST /api/codex/*` — manages only the signed-in user's isolated local ChatGPT connection.
-
-All real AI routes require a verified Lethe account. The only public generation-like route is the deterministic sample comparison; it does not contact OpenAI or persist data.
-
-## Verify
-
-```bash
-npm run typecheck
-npm run lint
-npm test
+```text
+Browser on localhost
+  ├─ Supabase Auth + Postgres ── your journal, Brain and receipts
+  └─ Lethe server
+       ├─ Codex companion on 127.0.0.1:4318 ── your ChatGPT connection
+       └─ OpenAI Responses API ─────────────── optional fallback
 ```
 
-The test command builds the production bundle and runs the route, schema, identity, daily-return, retry, and memory-hardening contracts. The executable database regression suites live in `supabase/tests/` and are intended to run after the migration chain against a disposable Supabase/Postgres database.
+The companion maintains a separate private Codex credential home for every
+verified Supabase user. The directory is chosen through an opaque server-side
+HMAC; raw user IDs, Supabase sessions and OAuth tokens never cross that
+boundary. Generation runs in a fresh empty directory with network, shell, file,
+web, app and plugin tools disabled.
 
-For the remote persistence smoke test, create an ordinary test account first and
-set `LETHE_TEST_EMAIL` and `LETHE_TEST_PASSWORD`, then run `npm run test:backend`.
+The companion is owner-local infrastructure. Do not expose port `4318` to a LAN
+or the internet and do not operate it as a shared public inference service. Its
+security contract and HTTP interface are documented in
+[`codex-gateway/README.md`](codex-gateway/README.md).
+
+## Data and trust model
+
+- Every persistent record is owned by the authenticated Supabase user.
+- Row Level Security is enabled on every user-owned table.
+- Transactional RPCs derive ownership from `auth.uid()`, not request data.
+- Journal saves and AI receipts use client operation IDs for safe retries.
+- Draft journal text stays in the current browser tab until saved.
+- Brain recall can be disabled for questions and reflections.
+- Canonical journal entries remain separate from rebuildable search indexes.
+- ChatGPT credentials never enter Supabase or browser JavaScript.
+
+The clearly labelled sample journal works without an account. It is
+deterministic, is not persisted and never contacts an AI provider.
+
+## Project structure
+
+```text
+app/                 App routes and server APIs
+components/          Lethe interface and authentication UI
+lib/lethe/           Brain, persona, journal and memory rules
+lib/codex/           Server-side companion proxy and identity isolation
+codex-gateway/       Loopback Codex app-server companion
+supabase/migrations/ Complete database migration chain
+supabase/tests/      SQL regression tests
+tests/               Runtime and contract tests
+docs/                Product and persona documentation
+```
+
+## Troubleshooting
+
+Run the local health check first:
+
+```bash
+npm run doctor
+```
+
+If Lethe says the Codex companion is stopped, stop the old development process
+and restart with `npm run dev`. If Supabase is reachable but journal requests
+report missing tables or functions, run `npx supabase db push`. If
+authentication redirects fail, confirm that `http://localhost:3000/auth/callback`
+is in Supabase's redirect allow list.
+
+## Contributing and security
+
+Lethe is MIT licensed. Contributions are welcome; read
+[`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request. For security
+issues, follow [`SECURITY.md`](SECURITY.md) and avoid publishing credential or
+private-journal details in a public issue.

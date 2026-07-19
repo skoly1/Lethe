@@ -1,17 +1,24 @@
 # Lethe Codex gateway
 
-This is the stateful Node companion that lets Lethe use a user's supported ChatGPT/Codex subscription through the official `codex app-server` protocol. It uses app-server's JSONL stdio transport and device-code login; it never sends OAuth tokens through Lethe's HTTP API.
+This is Lethe's loopback-only Node companion. It lets a local installation use its owner's supported ChatGPT/Codex subscription through the official `codex app-server` protocol. It uses app-server's JSONL stdio transport and device-code login; it never sends OAuth tokens through Lethe's HTTP API.
 
 ## Local run
 
-From the Lethe repository root:
+The normal root command starts both Lethe and this companion:
 
 ```bash
-npm run codex:install
-npm run codex:gateway
+npm run dev
 ```
 
-The server listens on `127.0.0.1:4318` by default. In local development only, omitting `LETHE_GATEWAY_SECRET` uses the same loopback-only development secret as Lethe. Always configure a random secret in production. `GET /health` is a minimal unauthenticated liveness check; every `/v1/*` route requires `Authorization: Bearer <LETHE_GATEWAY_SECRET>`. User-scoped routes also require a stable, unguessable `x-lethe-session` value. Lethe derives it as HMAC-SHA256 of the verified Supabase user ID using the separate `LETHE_CODEX_IDENTITY_SECRET`; the raw user ID, session JWT, and HMAC key never reach this process or browser JavaScript.
+To run the services in separate terminals, use `npm run dev:web` and
+`npm run codex:gateway`. `npm run setup` installs this package's dependencies.
+
+The default generation model is the `gpt-5.6` family alias for OpenAI Build
+Week. Override it with `LETHE_CODEX_MODEL` only when intentionally testing a
+different supported model. The selected model is returned to Lethe and stored
+in each AI context receipt.
+
+The server listens on `127.0.0.1:4318` by default. `npm run setup` writes the shared `LETHE_CODEX_GATEWAY_SECRET` to the root `.env.local`; the companion also accepts the standalone name `LETHE_GATEWAY_SECRET`. In local development only, omitting both uses the same loopback-only development secret as Lethe. `GET /health` is a minimal unauthenticated liveness check; every `/v1/*` route requires the shared bearer secret. User-scoped routes also require a stable, unguessable `x-lethe-session` value. Lethe derives it as HMAC-SHA256 of the verified Supabase user ID using the separate `LETHE_CODEX_IDENTITY_SECRET`; the raw user ID, session JWT, and HMAC key never reach this process or browser JavaScript.
 
 On macOS the companion uses the Codex runtime bundled with the ChatGPT desktop app when it is installed. Set `LETHE_CODEX_BIN` to override that path; other platforms use the Codex package installed inside this folder.
 
@@ -32,8 +39,8 @@ The device endpoint returns only `loginId`, OpenAI's `verificationUrl`, and `use
 - Inputs, JSON schemas, output size, model ids, CORS origins, body size, process count, idle lifetime, and timeouts are bounded.
 - Codex stderr is discarded so authentication material cannot enter application logs.
 
-For a non-local deployment, set a random `LETHE_GATEWAY_SECRET` here and the same value as `LETHE_CODEX_GATEWAY_SECRET` on Lethe's server. Set a different stable 32+ character `LETHE_CODEX_IDENTITY_SECRET` on Lethe only; rotating it makes existing credential homes unreachable until users reconnect. Place the data directory on an encrypted persistent volume, run one gateway replica (or use sticky session routing), terminate TLS in front of it, and authenticate Lethe users before deriving `x-lethe-session`. CORS is defense in depth, not user authentication.
-
-The current Codex protocol exposes read-only sandboxing but not a supported per-request readable-root restriction in the installed runtime. Tool features are disabled and tool attempts fail closed, but this is still an owner-local companion, not a hardened public multi-tenant service. A public deployment needs an additional OS/container isolation boundary per user.
-
-This process cannot run inside Lethe's Cloudflare Worker/Sites runtime because it must spawn the native Codex executable and keep per-user state. Deploy the included container to a stateful container host and point Lethe's server-only proxy at it.
+This component is intentionally owner-local. It binds to loopback by default and
+is not a hardened public multi-tenant service. Do not expose its port to a LAN or
+the internet, and do not use it as a shared hosted inference gateway. The native
+Codex process and its per-user state are why Lethe is distributed as a local-first
+open-source app.
